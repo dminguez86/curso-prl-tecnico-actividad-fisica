@@ -56,9 +56,10 @@ function loadCertMeta(id) {
 for (const C of Object.values(COURSES)) C.certificado = loadCertMeta(C.id);
 // Cursos sin alumnos en esta API (solo web) que salen en «Mis cursos» del panel. Para añadir un curso nuevo con API,
 // basta con registrarlo en COURSES; las claves de revisión van en la variable de entorno REVISION_TOKENS (JSON {"id":"clave"}).
+// Un curso con activo:false se mantiene registrado (la web sigue publicada) pero no aparece en el panel.
 const EXTRA_COURSES = [
-  { id: "prses", name: "PRSES · Seguridad en estanterías metálicas", code: "PRSES", url: "https://curso-estanterias-prses.onrender.com", admin: null },
-  { id: "ruido", name: "El ruido en el trabajo", code: "RUIDO", url: "https://curso-ruido-prl.onrender.com", admin: null }
+  { id: "prses", name: "PRSES · Seguridad en estanterías metálicas", code: "PRSES", url: "https://curso-estanterias-prses.onrender.com", admin: null, activo: false },
+  { id: "ruido", name: "El ruido en el trabajo", code: "RUIDO", url: "https://curso-ruido-prl.onrender.com", admin: null, activo: false }
 ];
 let REVISION_TOKENS = {};
 try { REVISION_TOKENS = JSON.parse(process.env.REVISION_TOKENS || "{}"); } catch (e) { console.warn("REVISION_TOKENS no es un JSON válido"); }
@@ -402,7 +403,7 @@ app.get("/api/admin/cursos", needAdmin, (req, res) => {
   res.set("Cache-Control", "no-store");
   const rev = (id, url) => REVISION_TOKENS[id] ? url.replace(/\/$/, "") + "/?revision=" + encodeURIComponent(REVISION_TOKENS[id]) : null;
   res.json({ cursos: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, code: C.code, url: C.origin + "/", review: rev(C.id, C.origin), admin: C.origin + "/admin/", api: true }))
-    .concat(EXTRA_COURSES.map(c => ({ id: c.id, name: c.name, code: c.code, url: c.url + "/", review: rev(c.id, c.url), admin: c.admin, api: false }))) });
+    .concat(EXTRA_COURSES.filter(c => c.activo !== false).map(c => ({ id: c.id, name: c.name, code: c.code, url: c.url + "/", review: rev(c.id, c.url), admin: c.admin, api: false }))) });
 });
 app.get("/api/admin/workers", needAdmin, wrap(async (req, res) => {
   const C = COURSES[reqCourse(req)];
