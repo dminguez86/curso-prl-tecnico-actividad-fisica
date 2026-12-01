@@ -42,9 +42,7 @@ const COURSES = {
   mus: Object.assign(mkCourse("mus", "Monitor/a de música", "PRL-MUS", require("./courses/mus-meta.json"), "https://curso-prl-monitor-musica.onrender.com"), { needSign: true, puesto: "Monitor/a de música" }),
   coc: Object.assign(mkCourse("coc", "Personal de cocina", "PRL-COC", require("./courses/coc-meta.json"), "https://curso-prl-personal-cocina.onrender.com"), { needSign: true, puesto: "Personal de cocina" }),
   com: Object.assign(mkCourse("com", "Comercio", "PRL-COM", require("./courses/com-meta.json"), "https://curso-prl-comercio.onrender.com"), { needSign: true, puesto: "Personal de comercio" }),
-  // lmg se publica de forma provisional en /limpieza-general/ de la web estática de este repo (Render no admite más servicios en el plan actual).
-  // Cuando haya hueco, crear la web estática curso-prl-limpieza-general desde el repo dminguez86/curso-prl-limpieza-general y cambiar aquí la URL.
-  lmg: Object.assign(mkCourse("lmg", "Limpieza general", "PRL-LMG", require("./courses/lmg-meta.json"), "https://curso-prl-tecnico-actividad-fisica.onrender.com/limpieza-general"), { needSign: true, puesto: "Personal de limpieza", tipo: "zoom" })
+  lmg: Object.assign(mkCourse("lmg", "Limpieza general", "PRL-LMG", require("./courses/lmg-meta.json"), "https://curso-prl-limpieza-general.onrender.com"), { needSign: true, puesto: "Personal de limpieza", tipo: "zoom" })
 };
 // Las webs de cada curso siempre son orígenes permitidos (además de ALLOWED_ORIGINS)
 for (const c of Object.values(COURSES)) if (c.origin && !ORIGINS.includes(c.origin)) ORIGINS.push(c.origin);
