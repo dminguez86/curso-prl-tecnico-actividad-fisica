@@ -37,7 +37,7 @@ const COURSES = {
   bar: mkCourse("bar", "Barista", "PRL-BAR", require("./courses/bar-meta.json"), "https://curso-prl-barista.onrender.com"),
   fis: Object.assign(mkCourse("fis", "Fisioterapeuta", "PRL-FIS", require("./courses/fis-meta.json"), "https://curso-prl-fisioterapeuta.onrender.com"), { needSign: true, puesto: "Fisioterapeuta" }),
   cat: Object.assign(mkCourse("cat", "Personal de cátering", "PRL-CAT", require("./courses/cat-meta.json"), "https://curso-prl-catering.onrender.com"), { needSign: true, puesto: "Personal de cátering" }),
-  lim: Object.assign(mkCourse("lim", "Personal de limpieza", "PRL-LIM", require("./courses/lim-meta.json"), "https://curso-prl-personal-limpieza.onrender.com"), { needSign: true, puesto: "Personal de limpieza", empresaFija: "CLUMTEL PREMIUM, SL", tipo: "clientes" }),
+  lim: Object.assign(mkCourse("lim", "Personal de limpieza", "PRL-LIM", require("./courses/lim-meta.json"), "https://curso-prl-personal-limpieza.onrender.com"), { needSign: true, puesto: "Personal de limpieza", empresaFija: "CLUMTEL PREMIUM, SL", tipo: "clientes", panelName: "Personal de limpieza Clumtel Premium" }),
   ofg: Object.assign(mkCourse("ofg", "Personal de oficinas", "PRL-OFG", require("./courses/ofg-meta.json"), "https://curso-prl-personal-oficinas.onrender.com"), { needSign: true, puesto: "Personal de oficinas" }),
   mus: Object.assign(mkCourse("mus", "Monitor/a de música", "PRL-MUS", require("./courses/mus-meta.json"), "https://curso-prl-monitor-musica.onrender.com"), { needSign: true, puesto: "Monitor/a de música" }),
   coc: Object.assign(mkCourse("coc", "Personal de cocina", "PRL-COC", require("./courses/coc-meta.json"), "https://curso-prl-personal-cocina.onrender.com"), { needSign: true, puesto: "Personal de cocina" }),
@@ -68,6 +68,8 @@ let REVISION_TOKENS = {};
 try { REVISION_TOKENS = JSON.parse(process.env.REVISION_TOKENS || "{}"); } catch (e) { console.warn("REVISION_TOKENS no es un JSON válido"); }
 const courseId = v => (typeof v === "string" && Object.prototype.hasOwnProperty.call(COURSES, v)) ? v : null;
 const courseTipo = c => c && c.tipo === "clientes" ? "clientes" : "zoom";
+// Nombre visible solo en el panel (lista, selector e informe). El name canónico se mantiene para certificados, firmas y correos.
+const coursePanelName = C => (C && C.panelName) || (C && C.name) || null;
 // Curso de la petición: cabecera X-Course, ?course= o body.course; si no, el curso de la web de origen; si no, «taf».
 function reqCourse(req) {
   const o = req.get("origin");
@@ -400,13 +402,13 @@ function rowOut(C, r) {
 app.get("/api/admin/courses", needAdmin, wrap(async (req, res) => {
   const r = await pool.query("SELECT course, count(*)::int n FROM workers GROUP BY course");
   const n = Object.fromEntries(r.rows.map(x => [x.course, x.n]));
-  res.json({ default: DEFAULT_COURSE, courses: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, code: C.code, url: C.origin, tipo: courseTipo(C), titles: C.meta.titles, lessons: C.LESSONS, totMin: C.meta.tot, examN: C.EXAMN, workers: n[C.id] || 0, needSign: !!C.needSign, puesto: C.puesto || null, certificado: C.certificado, meta: { titles: C.meta.titles, lt: C.meta.lt || null, lessons: C.LESSONS, lessonQ: C.meta.lessonQ, finalN: Array.isArray(C.meta.finalN) ? C.meta.finalN : C.LESSONS.map(() => FINALN), tot: C.meta.tot, examN: C.EXAMN } })) });
+  res.json({ default: DEFAULT_COURSE, courses: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.origin, tipo: courseTipo(C), titles: C.meta.titles, lessons: C.LESSONS, totMin: C.meta.tot, examN: C.EXAMN, workers: n[C.id] || 0, needSign: !!C.needSign, puesto: C.puesto || null, certificado: C.certificado, meta: { titles: C.meta.titles, lt: C.meta.lt || null, lessons: C.LESSONS, lessonQ: C.meta.lessonQ, finalN: Array.isArray(C.meta.finalN) ? C.meta.finalN : C.LESSONS.map(() => FINALN), tot: C.meta.tot, examN: C.EXAMN } })) });
 }));
 // «Mis cursos»: enlaces del alumno, de revisión y del panel de cada curso (solo administración)
 app.get("/api/admin/cursos", needAdmin, (req, res) => {
   res.set("Cache-Control", "no-store");
   const rev = (id, url) => REVISION_TOKENS[id] ? url.replace(/\/$/, "") + "/?revision=" + encodeURIComponent(REVISION_TOKENS[id]) : null;
-  res.json({ cursos: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, code: C.code, url: C.origin + "/", review: rev(C.id, C.origin), admin: C.origin + "/admin/", api: true, tipo: courseTipo(C) }))
+  res.json({ cursos: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.origin + "/", review: rev(C.id, C.origin), admin: C.origin + "/admin/", api: true, tipo: courseTipo(C) }))
     .concat(EXTRA_COURSES.filter(c => c.activo !== false).map(c => ({ id: c.id, name: c.name, code: c.code, url: c.url + "/", review: rev(c.id, c.url), admin: c.admin, api: false, tipo: courseTipo(c) }))) });
 });
 app.get("/api/admin/workers", needAdmin, wrap(async (req, res) => {
