@@ -24,28 +24,34 @@ const pool = new Pool({
 // Cada curso tiene su estructura (generada por src/build.py de cada curso). «taf» es el curso por defecto
 // (compatibilidad con la web y los tokens anteriores, que no indican curso).
 const FINALN = 15;
-function mkCourse(id, name, code, meta, origin) {
+// Web única de cursos (repo cursos-prl-previjob): un curso por carpeta. «url» es la dirección del curso;
+// «origin» es el origen CORS (compartido por todas las carpetas); «legacy» es la web antigua del curso, que se mantiene
+// como origen permitido hasta que se borre en Render.
+const SITE = "https://cursos-prl-previjob.onrender.com";
+function mkCourse(id, name, code, meta, url, legacy) {
   const LESSONS = meta.lessons, EXAMN = meta.examN;
   const KEYS = LESSONS.flatMap((n, m) => [...Array(n).keys()].map(i => `${m}-${i}`).concat(`${m}-final`)).concat("exam");
   const maxScore = k => { if (k === "exam") return EXAMN; const [m, p] = k.split("-"); return p === "final" ? meta.finalN[+m] : meta.lessonQ[+m][+p]; };
-  return { id, name, code, meta, origin, LESSONS, EXAMN, KEYS, KEYSET: new Set(KEYS), maxScore, needOf: k => Math.ceil(maxScore(k) * 0.7), tipo: "zoom" };
+  url = url.replace(/\/$/, "");
+  const origin = new URL(url).origin;
+  return { id, name, code, meta, url, origin, legacy: legacy || null, LESSONS, EXAMN, KEYS, KEYSET: new Set(KEYS), maxScore, needOf: k => Math.ceil(maxScore(k) * 0.7), tipo: "zoom" };
 }
 const COURSES = {
-  taf: mkCourse("taf", "Técnico/a de actividades físicas y entrenamiento", "PRL-TAF-ART19", require("./course-meta.json"), "https://curso-prl-tecnico-actividad-fisica.onrender.com"),
+  taf: mkCourse("taf", "Técnico/a de actividades físicas y entrenamiento", "PRL-TAF-ART19", require("./course-meta.json"), SITE + "/actividad-fisica", "https://curso-prl-tecnico-actividad-fisica.onrender.com"),
   ofi: Object.assign(mkCourse("ofi", "Personal de oficinas – Grupo Housfy", "PRL-OFI-HOUSFY", require("./courses/ofi-meta.json"), "https://curso-prl-oficina-housfy.onrender.com"), { needSign: true, puesto: "Personal de oficinas", tipo: "clientes" }),
-  hbd: mkCourse("hbd", "Higienista bucodental", "PRL-HBD", require("./courses/hbd-meta.json"), "https://curso-prl-higienista-bucodental.onrender.com"),
+  hbd: mkCourse("hbd", "Higienista bucodental", "PRL-HBD", require("./courses/hbd-meta.json"), SITE + "/higienista-bucodental", "https://curso-prl-higienista-bucodental.onrender.com"),
   bar: mkCourse("bar", "Barista", "PRL-BAR", require("./courses/bar-meta.json"), "https://curso-prl-barista.onrender.com"),
-  fis: Object.assign(mkCourse("fis", "Fisioterapeuta", "PRL-FIS", require("./courses/fis-meta.json"), "https://curso-prl-fisioterapeuta.onrender.com"), { needSign: true, puesto: "Fisioterapeuta" }),
-  cat: Object.assign(mkCourse("cat", "Personal de cátering", "PRL-CAT", require("./courses/cat-meta.json"), "https://curso-prl-catering.onrender.com"), { needSign: true, puesto: "Personal de cátering" }),
+  fis: Object.assign(mkCourse("fis", "Fisioterapeuta", "PRL-FIS", require("./courses/fis-meta.json"), SITE + "/fisioterapeuta", "https://curso-prl-fisioterapeuta.onrender.com"), { needSign: true, puesto: "Fisioterapeuta" }),
+  cat: Object.assign(mkCourse("cat", "Personal de cátering", "PRL-CAT", require("./courses/cat-meta.json"), SITE + "/catering", "https://curso-prl-catering.onrender.com"), { needSign: true, puesto: "Personal de cátering" }),
   lim: Object.assign(mkCourse("lim", "Personal de limpieza", "PRL-LIM", require("./courses/lim-meta.json"), "https://curso-prl-personal-limpieza.onrender.com"), { needSign: true, puesto: "Personal de limpieza", empresaFija: "CLUMTEL PREMIUM, SL", tipo: "clientes", panelName: "Personal de limpieza Clumtel Premium" }),
-  ofg: Object.assign(mkCourse("ofg", "Personal de oficinas", "PRL-OFG", require("./courses/ofg-meta.json"), "https://curso-prl-personal-oficinas.onrender.com"), { needSign: true, puesto: "Personal de oficinas" }),
+  ofg: Object.assign(mkCourse("ofg", "Personal de oficinas", "PRL-OFG", require("./courses/ofg-meta.json"), SITE + "/oficinas", "https://curso-prl-personal-oficinas.onrender.com"), { needSign: true, puesto: "Personal de oficinas" }),
   mus: Object.assign(mkCourse("mus", "Monitor/a de música", "PRL-MUS", require("./courses/mus-meta.json"), "https://curso-prl-monitor-musica.onrender.com"), { needSign: true, puesto: "Monitor/a de música" }),
-  coc: Object.assign(mkCourse("coc", "Personal de cocina", "PRL-COC", require("./courses/coc-meta.json"), "https://curso-prl-personal-cocina.onrender.com"), { needSign: true, puesto: "Personal de cocina" }),
-  com: Object.assign(mkCourse("com", "Comercio", "PRL-COM", require("./courses/com-meta.json"), "https://curso-prl-comercio.onrender.com"), { needSign: true, puesto: "Personal de comercio" }),
-  lmg: Object.assign(mkCourse("lmg", "Limpieza general", "PRL-LMG", require("./courses/lmg-meta.json"), "https://curso-prl-limpieza-general.onrender.com"), { needSign: true, puesto: "Personal de limpieza", tipo: "zoom" })
+  coc: Object.assign(mkCourse("coc", "Personal de cocina", "PRL-COC", require("./courses/coc-meta.json"), SITE + "/cocina", "https://curso-prl-personal-cocina.onrender.com"), { needSign: true, puesto: "Personal de cocina" }),
+  com: Object.assign(mkCourse("com", "Comercio", "PRL-COM", require("./courses/com-meta.json"), SITE + "/comercio", "https://curso-prl-comercio.onrender.com"), { needSign: true, puesto: "Personal de comercio" }),
+  lmg: Object.assign(mkCourse("lmg", "Limpieza general", "PRL-LMG", require("./courses/lmg-meta.json"), SITE + "/limpieza-general", "https://curso-prl-limpieza-general.onrender.com"), { needSign: true, puesto: "Personal de limpieza", tipo: "zoom" })
 };
 // Las webs de cada curso siempre son orígenes permitidos (además de ALLOWED_ORIGINS)
-for (const c of Object.values(COURSES)) if (c.origin && !ORIGINS.includes(c.origin)) ORIGINS.push(c.origin);
+for (const c of Object.values(COURSES)) for (const o of [c.origin, c.legacy]) if (o && !ORIGINS.includes(o)) ORIGINS.push(o);
 const DEFAULT_COURSE = "taf";
 // Títulos de los apartados de cada curso (para el informe del panel): meta.lt o courses/<id>-lt.json
 for (const C of Object.values(COURSES)) if (!C.meta.lt) { try { C.meta = { ...C.meta, lt: require(`./courses/${C.id}-lt.json`) }; } catch (e) { } }
@@ -73,7 +79,9 @@ const coursePanelName = C => (C && C.panelName) || (C && C.name) || null;
 // Curso de la petición: cabecera X-Course, ?course= o body.course; si no, el curso de la web de origen; si no, «taf».
 function reqCourse(req) {
   const o = req.get("origin");
-  const byOrigin = o ? Object.values(COURSES).find(c => c.origin === o) : null;
+  // Solo sirve si el origen es de un único curso (las carpetas de la web única comparten origen y envían X-Course).
+  const cand = o ? Object.values(COURSES).filter(c => c.origin === o || c.legacy === o) : [];
+  const byOrigin = cand.length === 1 ? cand[0] : null;
   return courseId(req.get("x-course")) || courseId(req.query && req.query.course) || courseId(req.body && req.body.course) || (byOrigin && byOrigin.id) || DEFAULT_COURSE;
 }
 
@@ -402,13 +410,13 @@ function rowOut(C, r) {
 app.get("/api/admin/courses", needAdmin, wrap(async (req, res) => {
   const r = await pool.query("SELECT course, count(*)::int n FROM workers GROUP BY course");
   const n = Object.fromEntries(r.rows.map(x => [x.course, x.n]));
-  res.json({ default: DEFAULT_COURSE, courses: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.origin, tipo: courseTipo(C), titles: C.meta.titles, lessons: C.LESSONS, totMin: C.meta.tot, examN: C.EXAMN, workers: n[C.id] || 0, needSign: !!C.needSign, puesto: C.puesto || null, certificado: C.certificado, meta: { titles: C.meta.titles, lt: C.meta.lt || null, lessons: C.LESSONS, lessonQ: C.meta.lessonQ, finalN: Array.isArray(C.meta.finalN) ? C.meta.finalN : C.LESSONS.map(() => FINALN), tot: C.meta.tot, examN: C.EXAMN } })) });
+  res.json({ default: DEFAULT_COURSE, courses: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.url, tipo: courseTipo(C), titles: C.meta.titles, lessons: C.LESSONS, totMin: C.meta.tot, examN: C.EXAMN, workers: n[C.id] || 0, needSign: !!C.needSign, puesto: C.puesto || null, certificado: C.certificado, meta: { titles: C.meta.titles, lt: C.meta.lt || null, lessons: C.LESSONS, lessonQ: C.meta.lessonQ, finalN: Array.isArray(C.meta.finalN) ? C.meta.finalN : C.LESSONS.map(() => FINALN), tot: C.meta.tot, examN: C.EXAMN } })) });
 }));
 // «Mis cursos»: enlaces del alumno, de revisión y del panel de cada curso (solo administración)
 app.get("/api/admin/cursos", needAdmin, (req, res) => {
   res.set("Cache-Control", "no-store");
   const rev = (id, url) => REVISION_TOKENS[id] ? url.replace(/\/$/, "") + "/?revision=" + encodeURIComponent(REVISION_TOKENS[id]) : null;
-  res.json({ cursos: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.origin + "/", review: rev(C.id, C.origin), admin: C.origin + "/admin/", api: true, tipo: courseTipo(C) }))
+  res.json({ cursos: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.url + "/", review: rev(C.id, C.url), admin: C.url + "/admin/", api: true, tipo: courseTipo(C) }))
     .concat(EXTRA_COURSES.filter(c => c.activo !== false).map(c => ({ id: c.id, name: c.name, code: c.code, url: c.url + "/", review: rev(c.id, c.url), admin: c.admin, api: false, tipo: courseTipo(c) }))) });
 });
 app.get("/api/admin/workers", needAdmin, wrap(async (req, res) => {
