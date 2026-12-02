@@ -49,7 +49,7 @@ const COURSES = {
   coc: Object.assign(mkCourse("coc", "Personal de cocina", "PRL-COC", require("./courses/coc-meta.json"), SITE + "/cocina", "https://curso-prl-personal-cocina.onrender.com"), { needSign: true, puesto: "Personal de cocina" }),
   com: Object.assign(mkCourse("com", "Comercio", "PRL-COM", require("./courses/com-meta.json"), SITE + "/comercio", "https://curso-prl-comercio.onrender.com"), { needSign: true, puesto: "Personal de comercio" }),
   lmg: Object.assign(mkCourse("lmg", "Limpieza general", "PRL-LMG", require("./courses/lmg-meta.json"), SITE + "/limpieza-general", "https://curso-prl-limpieza-general.onrender.com"), { needSign: true, puesto: "Personal de limpieza", tipo: "zoom" }),
-  ind: Object.assign(mkCourse("ind", "Personal de oficinas – INDIBA", "PRL-OFI-INDIBA", require("./courses/ind-meta.json"), SITE + "/oficinas-indiba"), { needSign: true, puesto: "Personal de oficinas", empresaFija: "INDIBA, S.A.U.", tipo: "clientes" })
+  ind: Object.assign(mkCourse("ind", "Personal de oficinas – INDIBA", "PRL-OFI-INDIBA", require("./courses/ind-meta.json"), SITE + "/oficinas-indiba"), { needSign: true, puesto: "Personal de oficinas", empresaFija: "INDIBA", tipo: "clientes" })
 };
 // Las webs de cada curso siempre son orígenes permitidos (además de ALLOWED_ORIGINS)
 for (const c of Object.values(COURSES)) for (const o of [c.origin, c.legacy]) if (o && !ORIGINS.includes(o)) ORIGINS.push(o);
