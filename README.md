@@ -32,3 +32,11 @@ El token dura 8 h. `check_finalizados.sh` lee `ADMIN_PASSWORD.txt`, espera hasta
 ## Certificado de aprovechamiento
 
 Plantilla provisional (A4 apaisado) en `src/certificado-plantilla.html`. Cómo sustituirla, cursos activos y envío al cliente: ver [`CERTIFICADO.md`](CERTIFICADO.md).
+
+## Juegos con código de desbloqueo (Genially)
+Tablas `juegos(course,key,code,titulo)` y `juegos_ok(course,dni,key,at)` (esta última se borra con el alumno). `key` = clave de apartado (`0-0` = lección 0, apartado 1).
+- `POST /api/juego {key,code}` (alumno): compara sin distinguir mayúsculas ni espacios; si acierta lo guarda y devuelve el progreso con `juegos:{"0-0":1}`. 25 intentos/15 min por alumno.
+- `POST /api/juego/revision {key,code}` con cabecera `X-Revision` (token de revisión del curso): solo comprueba, no guarda.
+- `PUT /api/progress`: no admite nota ni aprobado de un apartado con juego si el alumno no lo ha superado (salvo si ya lo tenía aprobado antes de existir el juego). Por el avance secuencial, tampoco nada posterior.
+- Panel (botón 🎮 Juegos) y `GET/PUT/DELETE /api/admin/juegos` (administración): ver, cambiar y quitar códigos. Variable opcional `JUEGOS_CODES` (`{"ofg":{"0-0":"CODIGO"}}`) solo siembra códigos inexistentes.
+- Si no hay fila para un apartado, el servidor no lo bloquea.

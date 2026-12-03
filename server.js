@@ -124,6 +124,7 @@ async function init() {
   // Estado del certificado de aprovechamiento (quién lo marcó y cuándo). Solo ADD COLUMN, no se tocan filas existentes.
   await pool.query(`ALTER TABLE workers ADD COLUMN IF NOT EXISTS cert_at timestamptz`);
   await pool.query(`ALTER TABLE workers ADD COLUMN IF NOT EXISTS cert_origen varchar(16)`);
+  try { await initJuegos(); } catch (e) { console.error("initJuegos", e); }
 }
 const firmaOf = async (course, dni) => { const r = await pool.query("SELECT medical, signed_at FROM firmas WHERE course=$1 AND dni=$2", [course, dni]); return r.rows[0] ? { at: r.rows[0].signed_at, medical: r.rows[0].medical } : null; };
 // Migración multi-curso (idempotente, en una transacción): añade la columna «course» (por defecto 'taf', así
@@ -226,6 +227,35 @@ function enforce(C, d) {
 }
 const pctOf = (C, d) => Math.round(C.KEYS.filter(k => d.done[k]).length / C.KEYS.length * 100);
 
+
+// ---------- Juegos (p. ej. Genially) con código de desbloqueo ----------
+// Un apartado puede llevar un juego. El código se guarda SOLO aquí (tabla «juegos»), nunca en el JS del navegador.
+// Hasta que el alumno lo acierta (tabla «juegos_ok», por alumno) el servidor no admite la nota ni el aprobado del test de ese apartado
+// (y, por el avance secuencial, nada de lo posterior). No altera a quien ya había aprobado ese test antes de que existiera el juego.
+// Semilla opcional con la variable JUEGOS_CODES = {"ofg":{"0-0":"CODIGO"}} (solo se inserta si aún no existe; después manda el panel).
+let GATES = {}; // curso -> { clave: true }
+const normCode = s => String(s ?? "").normalize("NFC").replace(/\s+/g, "").toLowerCase().slice(0, 60);
+const codeEq = (a, b) => { const x = crypto.createHash("sha256").update(normCode(a)).digest(), y = crypto.createHash("sha256").update(normCode(b)).digest(); return crypto.timingSafeEqual(x, y); };
+async function loadGates() { const r = await pool.query("SELECT course, key FROM juegos"); GATES = {}; for (const x of r.rows) (GATES[x.course] = GATES[x.course] || {})[x.key] = true; }
+async function initJuegos() {
+  await pool.query(`CREATE TABLE IF NOT EXISTS juegos(course varchar(16) NOT NULL, key varchar(16) NOT NULL, code text NOT NULL, titulo varchar(80), updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(course, key))`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS juegos_ok(course varchar(16) NOT NULL, dni varchar(9) NOT NULL, key varchar(16) NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(course, dni, key), FOREIGN KEY(course, dni) REFERENCES workers(course, dni) ON DELETE CASCADE)`);
+  try {
+    const seed = JSON.parse(process.env.JUEGOS_CODES || "{}");
+    for (const [c, keys] of Object.entries(seed)) for (const [k, code] of Object.entries(keys || {})) {
+      if (COURSES[c] && COURSES[c].KEYSET.has(k) && k !== "exam" && normCode(code)) await pool.query("INSERT INTO juegos(course,key,code) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [c, k, String(code).trim().slice(0, 60)]);
+    }
+  } catch (e) { console.warn("JUEGOS_CODES no es un JSON válido"); }
+  await loadGates();
+}
+const gated = (C, k) => !!(GATES[C.id] && GATES[C.id][k]);
+const unlockedOf = async (db, course, dni) => { const r = await db.query("SELECT key FROM juegos_ok WHERE course=$1 AND dni=$2", [course, dni]); return Object.fromEntries(r.rows.map(x => [x.key, 1])); };
+// Quita del progreso entrante la nota/aprobado de los apartados con juego aún sin superar (salvo lo ya aprobado antes)
+function stripGated(C, inc, prev, unl) {
+  for (const k of Object.keys(GATES[C.id] || {})) if (!unl[k] && !prev.done[k]) { delete inc.scores[k]; delete inc.done[k]; }
+}
+const withJuegos = (data, unl) => ({ ...data, juegos: unl });
+
 // ---------- tokens firmados (HMAC) ----------
 const b64 = s => Buffer.from(s).toString("base64url");
 function sign(payload, hours) {
@@ -251,7 +281,7 @@ app.use((req, res, next) => {
   if (req.get("x-forwarded-proto") === "http") return res.redirect(301, "https://" + req.get("host") + req.originalUrl);
   res.set({ "Strict-Transport-Security": "max-age=31536000", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY" });
   const o = req.get("origin");
-  if (o && ORIGINS.includes(o)) res.set({ "Access-Control-Allow-Origin": o, "Vary": "Origin", "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Course", "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS", "Access-Control-Max-Age": "600" });
+  if (o && ORIGINS.includes(o)) res.set({ "Access-Control-Allow-Origin": o, "Vary": "Origin", "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Course, X-Revision", "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS", "Access-Control-Max-Age": "600" });
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
@@ -268,7 +298,7 @@ app.use("/api", apiLimiter);
 const userOut = r => ({ name: r.name, dni: r.dni, company: r.company, email: r.email, created: r.created_at, consent: r.consent_at });
 async function loadProgress(C, dni) {
   const r = await pool.query("SELECT data FROM progress WHERE course=$1 AND dni=$2", [C.id, dni]);
-  return enforce(C, sanitize(C, r.rows[0] ? r.rows[0].data : {})).data;
+  return withJuegos(enforce(C, sanitize(C, r.rows[0] ? r.rows[0].data : {})).data, await unlockedOf(pool, C.id, dni));
 }
 const PROG_UPSERT = `INSERT INTO progress(course,dni,data,pct,exam_ok,exam_n,passed,passed_at,time_sec,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now())
     ON CONFLICT(course,dni) DO UPDATE SET data=$3,pct=$4,exam_ok=$5,exam_n=$6,passed=$7,passed_at=$8,time_sec=$9,updated_at=now()`;
@@ -303,10 +333,11 @@ app.post("/api/register", registerLimiter, wrap(async (req, res) => {
   const r = await pool.query(`INSERT INTO workers(course,dni,name,company,email,pin_hash,consent_at,last_login) VALUES($1,$2,$3,$4,$5,$6,now(),now()) ON CONFLICT(course,dni) DO NOTHING RETURNING *`, [C.id, dni, name, company, email, hash]);
   if (!r.rows[0]) return res.status(409).json({ error: "Ya existe una persona dada de alta con este DNI/NIE. Usa «Acceder»." });
   const inc = sanitize(C, b.progress); if (C.needSign) { inc.exam = null; delete inc.done.exam; }
+  stripGated(C, inc, sanitize(C, {}), {});
   const data = enforce(C, merge(sanitize(C, {}), inc)).data;
   await storeProgress(C, dni, data);
   await logConn(req, C.id, dni, "alta");
-  res.status(201).json({ token: sign({ t: "u", dni, c: C.id }, 24 * 30), user: { ...userOut(r.rows[0]), firma: null }, progress: data });
+  res.status(201).json({ token: sign({ t: "u", dni, c: C.id }, 24 * 30), user: { ...userOut(r.rows[0]), firma: null }, progress: withJuegos(data, {}) });
 }));
 
 app.post("/api/login", loginLimiter, wrap(async (req, res) => {
@@ -347,12 +378,55 @@ app.put("/api/progress", needUser, wrap(async (req, res) => {
     const inc = sanitize(C, req.body && req.body.progress);
     // En los cursos con firma, el examen final solo se admite si el trabajador ha firmado antes
     if (C.needSign && inc.exam && !(await client.query("SELECT 1 FROM firmas WHERE course=$1 AND dni=$2", [C.id, req.dni])).rows[0]) { inc.exam = null; delete inc.done.exam; }
+    const unl = await unlockedOf(client, C.id, req.dni);
+    stripGated(C, inc, prev, unl);
     const { data, dropped } = enforce(C, merge(prev, inc));
     await client.query(PROG_UPSERT, progArgs(C, req.dni, data));
     await client.query("COMMIT");
-    if (dropped.length) return res.status(409).json({ error: "Avance no permitido: hay que aprobar antes lo anterior.", rejected: dropped, progress: data });
-    res.json({ progress: data });
+    if (dropped.length) return res.status(409).json({ error: "Avance no permitido: hay que aprobar antes lo anterior.", rejected: dropped, progress: withJuegos(data, unl) });
+    res.json({ progress: withJuegos(data, unl) });
   } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
+}));
+
+
+// Código del juego de un apartado (alumno). Solo el servidor conoce el código.
+const juegoLimiter = rateLimit({ windowMs: 15 * 60e3, limit: 25, standardHeaders: "draft-7", legacyHeaders: false, keyGenerator: req => "j:" + req.course + ":" + req.dni, validate: false, message: { error: "Demasiados intentos. Espera unos minutos." } });
+app.post("/api/juego", needUser, juegoLimiter, wrap(async (req, res) => {
+  const k = clean(req.body && req.body.key, 16);
+  const r = await pool.query("SELECT code FROM juegos WHERE course=$1 AND key=$2", [req.course, k]);
+  if (!r.rows[0]) return res.status(404).json({ error: "Este apartado no tiene juego configurado." });
+  if (!codeEq(req.body && req.body.code, r.rows[0].code)) return res.status(400).json({ ok: false, error: "Código incorrecto. Revisa que lo has copiado bien del juego." });
+  await pool.query("INSERT INTO juegos_ok(course,dni,key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [req.course, req.dni, k]);
+  res.json({ ok: true, progress: await loadProgress(req.C, req.dni) });
+}));
+// Modo revisión: solo comprueba el código (no guarda nada). Exige el token de revisión del curso.
+const juegoRevLimiter = rateLimit({ windowMs: 15 * 60e3, limit: 40, standardHeaders: "draft-7", legacyHeaders: false, message: { error: "Demasiados intentos. Espera unos minutos." } });
+app.post("/api/juego/revision", juegoRevLimiter, wrap(async (req, res) => {
+  const C = COURSES[reqCourse(req)], tok = REVISION_TOKENS[C.id], got = String(req.get("x-revision") || "");
+  const ok = tok && got.length === tok.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(tok));
+  if (!ok) return res.status(401).json({ error: "No autorizado" });
+  const r = await pool.query("SELECT code FROM juegos WHERE course=$1 AND key=$2", [C.id, clean(req.body && req.body.key, 16)]);
+  if (!r.rows[0]) return res.status(404).json({ error: "Este apartado no tiene juego configurado." });
+  if (!codeEq(req.body && req.body.code, r.rows[0].code)) return res.status(400).json({ ok: false, error: "Código incorrecto." });
+  res.json({ ok: true });
+}));
+// Administración de los códigos (panel)
+app.get("/api/admin/juegos", needAdmin, wrap(async (req, res) => {
+  const r = await pool.query("SELECT j.course, j.key, j.code, j.titulo, j.updated_at, (SELECT count(*)::int FROM juegos_ok o WHERE o.course=j.course AND o.key=j.key) AS superado FROM juegos j ORDER BY j.course, j.key");
+  res.json({ juegos: r.rows.map(x => ({ ...x, curso: COURSES[x.course] ? COURSES[x.course].name : x.course })), cursos: Object.values(COURSES).map(C => ({ id: C.id, name: C.name })) });
+}));
+app.put("/api/admin/juegos", needAdmin, wrap(async (req, res) => {
+  const b = req.body || {}, c = clean(b.course, 16), k = clean(b.key, 16), code = String(b.code ?? "").trim().slice(0, 60);
+  if (!COURSES[c] || !COURSES[c].KEYSET.has(k) || k === "exam") return res.status(400).json({ error: "Curso o apartado no válido (formato «0-0» = lección 0, apartado 1)." });
+  if (!normCode(code)) return res.status(400).json({ error: "Indica el código." });
+  await pool.query("INSERT INTO juegos(course,key,code,titulo,updated_at) VALUES($1,$2,$3,$4,now()) ON CONFLICT(course,key) DO UPDATE SET code=$3, titulo=$4, updated_at=now()", [c, k, code, clean(b.titulo, 80) || null]);
+  await loadGates();
+  res.json({ ok: true });
+}));
+app.delete("/api/admin/juegos", needAdmin, wrap(async (req, res) => {
+  await pool.query("DELETE FROM juegos WHERE course=$1 AND key=$2", [clean(req.query.course, 16), clean(req.query.key, 16)]);
+  await loadGates();
+  res.json({ ok: true });
 }));
 
 // Firma del trabajador antes del examen final (una sola vez)
