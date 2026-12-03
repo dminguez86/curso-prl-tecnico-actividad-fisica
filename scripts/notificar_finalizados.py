@@ -266,4 +266,4 @@ def main():
         if todo: generate(tok,todo,cfg)
         for w in pend: attach_existing(w)
     print(json.dumps([out(w,cfg,known) for w in pend],ensure_ascii=False,indent=2))
-main()
+if __name__=='__main__': main()
