@@ -50,7 +50,8 @@ const COURSES = {
   com: Object.assign(mkCourse("com", "Comercio", "PRL-COM", require("./courses/com-meta.json"), SITE + "/comercio", "https://curso-prl-comercio.onrender.com"), { needSign: true, puesto: "Personal de comercio" }),
   lmg: Object.assign(mkCourse("lmg", "Limpieza general", "PRL-LMG", require("./courses/lmg-meta.json"), SITE + "/limpieza-general", "https://curso-prl-limpieza-general.onrender.com"), { needSign: true, puesto: "Personal de limpieza", tipo: "zoom" }),
   ind: Object.assign(mkCourse("ind", "Personal de oficinas – INDIBA", "PRL-OFI-INDIBA", require("./courses/ind-meta.json"), SITE + "/oficinas-indiba"), { needSign: true, puesto: "Personal de oficinas", empresaFija: "INDIBA", tipo: "clientes" }),
-  cam: Object.assign(mkCourse("cam", "Camarero/a", "PRL-CAM", require("./courses/cam-meta.json"), SITE + "/camarero"), { needSign: true, puesto: "Camarero/a", tipo: "zoom", panelName: "Camarero/a" })
+  cam: Object.assign(mkCourse("cam", "Camarero/a", "PRL-CAM", require("./courses/cam-meta.json"), SITE + "/camarero"), { needSign: true, puesto: "Camarero/a", tipo: "zoom", panelName: "Camarero/a" }),
+  nor: Object.assign(mkCourse("nor", "Auxiliar de Servicios – NORDESTE", "PRL-AUX-NORDESTE", require("./courses/nor-meta.json"), SITE + "/nordeste"), { needSign: true, puesto: "Auxiliar de Servicios", empresaFija: "NORDESTE SERVICIOS INTEGRALES 2003, S.L.U.", tipo: "clientes" })
 };
 // Las webs de cada curso siempre son orígenes permitidos (además de ALLOWED_ORIGINS)
 for (const c of Object.values(COURSES)) for (const o of [c.origin, c.legacy]) if (o && !ORIGINS.includes(o)) ORIGINS.push(o);
@@ -516,7 +517,7 @@ app.get("/api/admin/workers/:dni/firma", needAdmin, wrap(async (req, res) => {
   res.json({ course: C.id, courseName: C.name, courseCode: C.code, puesto: C.puesto || null, name: x.name, dni: x.dni, company: x.company, medical: x.medical, centro: x.centro, localidad: x.localidad, signature: x.signature, signedAt: x.signed_at, ip: x.ip });
 }));
 // Trabajadores que han terminado el curso (examen final aprobado)
-// ?course=taf (por defecto, igual que antes) · ?course=ofi · ?course=hbd · ?course=bar · ?course=fis · ?course=cat · ?course=lim · ?course=ofg · ?course=mus · ?course=coc · ?course=com · ?course=lmg · ?course=ind · ?course=all (todos; id = «curso:DNI» salvo en taf, que mantiene el DNI)
+// ?course=taf (por defecto, igual que antes) · ?course=ofi · ?course=hbd · ?course=bar · ?course=fis · ?course=cat · ?course=lim · ?course=ofg · ?course=mus · ?course=coc · ?course=com · ?course=lmg · ?course=ind · ?course=cam · ?course=nor · ?course=all (todos; id = «curso:DNI» salvo en taf, que mantiene el DNI)
 app.get("/api/admin/finalizados", needAdmin, wrap(async (req, res) => {
   const all = req.query.course === "all", C = COURSES[reqCourse(req)];
   const r = await pool.query(`SELECT w.course,w.dni,w.name,w.company,p.exam_ok,p.exam_n,to_char(p.passed_at,'YYYY-MM-DD') passed_at,w.cert_at,w.cert_origen
