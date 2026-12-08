@@ -126,6 +126,7 @@ async function init() {
   await pool.query(`ALTER TABLE workers ADD COLUMN IF NOT EXISTS cert_at timestamptz`);
   await pool.query(`ALTER TABLE workers ADD COLUMN IF NOT EXISTS cert_origen varchar(16)`);
   try { await initJuegos(); } catch (e) { console.error("initJuegos", e); }
+  try { await initEstadoCursos(); } catch (e) { console.error("initEstadoCursos", e); }
 }
 const firmaOf = async (course, dni) => { const r = await pool.query("SELECT medical, signed_at FROM firmas WHERE course=$1 AND dni=$2", [course, dni]); return r.rows[0] ? { at: r.rows[0].signed_at, medical: r.rows[0].medical } : null; };
 // Migración multi-curso (idempotente, en una transacción): añade la columna «course» (por defecto 'taf', así
@@ -411,6 +412,26 @@ app.post("/api/juego/revision", juegoRevLimiter, wrap(async (req, res) => {
   if (!codeEq(req.body && req.body.code, r.rows[0].code)) return res.status(400).json({ ok: false, error: "Código incorrecto." });
   res.json({ ok: true });
 }));
+// Estado visual «Activo/Inactivo» de cada curso en el panel (tabla «cursos_estado»). SOLO es visual: no bloquea altas
+// ni cambia nada de lo que ve el alumno. Si un curso no tiene fila, se considera inactivo. La semilla inicial
+// (mus, bar, ofi, ind) solo se inserta una vez (ON CONFLICT DO NOTHING): después manda lo que David marque en el panel.
+const ESTADO_INICIAL_ACTIVOS = ["mus", "bar", "ofi", "ind"];
+async function initEstadoCursos() {
+  await pool.query(`CREATE TABLE IF NOT EXISTS cursos_estado(course varchar(16) PRIMARY KEY, activo boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now())`);
+  await pool.query("CREATE TABLE IF NOT EXISTS cursos_estado_semilla(id varchar(32) PRIMARY KEY, at timestamptz NOT NULL DEFAULT now())");
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    const s = await db.query("INSERT INTO cursos_estado_semilla(id) VALUES('activos-inicial') ON CONFLICT DO NOTHING RETURNING id");
+    if (s.rowCount) for (const c of ESTADO_INICIAL_ACTIVOS) if (COURSES[c]) await db.query("INSERT INTO cursos_estado(course,activo) VALUES($1,true) ON CONFLICT DO NOTHING", [c]);
+    await db.query("COMMIT");
+  } catch (e) { await db.query("ROLLBACK").catch(() => {}); throw e; } finally { db.release(); }
+}
+async function estadoCursos() {
+  const r = await pool.query("SELECT course FROM cursos_estado WHERE activo");
+  const set = new Set(r.rows.map(x => x.course));
+  return id => set.has(id);
+}
 // Administración de los códigos (panel)
 app.get("/api/admin/juegos", needAdmin, wrap(async (req, res) => {
   const r = await pool.query("SELECT j.course, j.key, j.code, j.titulo, j.updated_at, (SELECT count(*)::int FROM juegos_ok o WHERE o.course=j.course AND o.key=j.key) AS superado FROM juegos j ORDER BY j.course, j.key");
@@ -486,16 +507,26 @@ function rowOut(C, r) {
 // Cursos disponibles y nº de personas en cada uno (para el selector del panel)
 app.get("/api/admin/courses", needAdmin, wrap(async (req, res) => {
   const r = await pool.query("SELECT course, count(*)::int n FROM workers GROUP BY course");
-  const n = Object.fromEntries(r.rows.map(x => [x.course, x.n]));
-  res.json({ default: DEFAULT_COURSE, courses: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.url, tipo: courseTipo(C), titles: C.meta.titles, lessons: C.LESSONS, totMin: C.meta.tot, examN: C.EXAMN, workers: n[C.id] || 0, needSign: !!C.needSign, puesto: C.puesto || null, certificado: C.certificado, meta: { titles: C.meta.titles, lt: C.meta.lt || null, lessons: C.LESSONS, lessonQ: C.meta.lessonQ, finalN: Array.isArray(C.meta.finalN) ? C.meta.finalN : C.LESSONS.map(() => FINALN), tot: C.meta.tot, examN: C.EXAMN } })) });
+  const n = Object.fromEntries(r.rows.map(x => [x.course, x.n])), act = await estadoCursos();
+  res.json({ default: DEFAULT_COURSE, courses: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.url, tipo: courseTipo(C), activo: act(C.id), titles: C.meta.titles, lessons: C.LESSONS, totMin: C.meta.tot, examN: C.EXAMN, workers: n[C.id] || 0, needSign: !!C.needSign, puesto: C.puesto || null, certificado: C.certificado, meta: { titles: C.meta.titles, lt: C.meta.lt || null, lessons: C.LESSONS, lessonQ: C.meta.lessonQ, finalN: Array.isArray(C.meta.finalN) ? C.meta.finalN : C.LESSONS.map(() => FINALN), tot: C.meta.tot, examN: C.EXAMN } })) });
 }));
 // «Mis cursos»: enlaces del alumno, de revisión y del panel de cada curso (solo administración)
-app.get("/api/admin/cursos", needAdmin, (req, res) => {
+app.get("/api/admin/cursos", needAdmin, wrap(async (req, res) => {
   res.set("Cache-Control", "no-store");
   const rev = (id, url) => REVISION_TOKENS[id] ? url.replace(/\/$/, "") + "/?revision=" + encodeURIComponent(REVISION_TOKENS[id]) : null;
-  res.json({ cursos: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.url + "/", review: rev(C.id, C.url), admin: C.url + "/admin/", api: true, tipo: courseTipo(C) }))
-    .concat(EXTRA_COURSES.filter(c => c.activo !== false).map(c => ({ id: c.id, name: c.name, code: c.code, url: c.url + "/", review: rev(c.id, c.url), admin: c.admin, api: false, tipo: courseTipo(c) }))) });
-});
+  const act = await estadoCursos();
+  res.json({ cursos: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.url + "/", review: rev(C.id, C.url), admin: C.url + "/admin/", api: true, tipo: courseTipo(C), activo: act(C.id) }))
+    .concat(EXTRA_COURSES.filter(c => c.activo !== false).map(c => ({ id: c.id, name: c.name, code: c.code, url: c.url + "/", review: rev(c.id, c.url), admin: c.admin, api: false, tipo: courseTipo(c), activo: act(c.id) }))) });
+}));
+// Interruptor Activo/Inactivo de un curso (solo visual, en el panel)
+app.put("/api/admin/cursos/estado", needAdmin, wrap(async (req, res) => {
+  const b = req.body || {}, c = clean(b.course, 16);
+  const known = !!COURSES[c] || EXTRA_COURSES.some(x => x.id === c && x.activo !== false);
+  if (!known) return res.status(400).json({ error: "Curso no válido." });
+  if (typeof b.activo !== "boolean") return res.status(400).json({ error: "Indica activo: true o false." });
+  await pool.query("INSERT INTO cursos_estado(course,activo,updated_at) VALUES($1,$2,now()) ON CONFLICT(course) DO UPDATE SET activo=$2, updated_at=now()", [c, b.activo]);
+  res.json({ ok: true, course: c, activo: b.activo });
+}));
 app.get("/api/admin/workers", needAdmin, wrap(async (req, res) => {
   const C = COURSES[reqCourse(req)];
   const r = await pool.query(LIST_SQL + " ORDER BY w.company, w.name", [C.id]);
