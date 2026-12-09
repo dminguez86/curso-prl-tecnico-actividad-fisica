@@ -510,13 +510,27 @@ app.get("/api/admin/courses", needAdmin, wrap(async (req, res) => {
   const n = Object.fromEntries(r.rows.map(x => [x.course, x.n])), act = await estadoCursos();
   res.json({ default: DEFAULT_COURSE, courses: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.url, tipo: courseTipo(C), activo: act(C.id), titles: C.meta.titles, lessons: C.LESSONS, totMin: C.meta.tot, examN: C.EXAMN, workers: n[C.id] || 0, needSign: !!C.needSign, puesto: C.puesto || null, certificado: C.certificado, meta: { titles: C.meta.titles, lt: C.meta.lt || null, lessons: C.LESSONS, lessonQ: C.meta.lessonQ, finalN: Array.isArray(C.meta.finalN) ? C.meta.finalN : C.LESSONS.map(() => FINALN), tot: C.meta.tot, examN: C.EXAMN } })) });
 }));
+// Envío del certificado al cliente: se lee la MISMA configuración que usa la rutina de las 7:00 (certificados_destinatarios.json),
+// solo para mostrarla en el panel. No cambia a quién se envía nada.
+const CERT_DEST_NOMBRES = { "lorena.segura@housfy.com": "Lorena Segura", "anna.forgas@housfy.com": "Anna Forgàs", "laboral@ferreriabogados.com": "Oriol Masip" };
+function envioCertCliente(id) {
+  let j = {};
+  try { j = JSON.parse(require("fs").readFileSync(path.join(__dirname, "certificados_destinatarios.json"), "utf8")); } catch (e) { j = {}; }
+  const v = j && typeof j === "object" ? j[id] : undefined;
+  const lista = x => Array.isArray(x) ? x.map(e => String(e).trim()).filter(Boolean) : (typeof x === "string" && x.trim() ? [x.trim()] : []);
+  const to = lista(v && typeof v === "object" && !Array.isArray(v) ? (v.to ?? v.emails) : v);
+  const enviar = !(v && typeof v === "object" && !Array.isArray(v) && v.enviar === false);
+  const cc = v && typeof v === "object" && !Array.isArray(v) ? lista(v.cc ?? v.copia) : [];
+  if (!to.length || !enviar) return { envia: false, to: [], cc: [] };
+  return { envia: true, to: to.map(e => ({ email: e, nombre: CERT_DEST_NOMBRES[e.toLowerCase()] || null })), cc };
+}
 // «Mis cursos»: enlaces del alumno, de revisión y del panel de cada curso (solo administración)
 app.get("/api/admin/cursos", needAdmin, wrap(async (req, res) => {
   res.set("Cache-Control", "no-store");
   const rev = (id, url) => REVISION_TOKENS[id] ? url.replace(/\/$/, "") + "/?revision=" + encodeURIComponent(REVISION_TOKENS[id]) : null;
   const act = await estadoCursos();
-  res.json({ cursos: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.url + "/", review: rev(C.id, C.url), admin: C.url + "/admin/", api: true, tipo: courseTipo(C), activo: act(C.id) }))
-    .concat(EXTRA_COURSES.filter(c => c.activo !== false).map(c => ({ id: c.id, name: c.name, code: c.code, url: c.url + "/", review: rev(c.id, c.url), admin: c.admin, api: false, tipo: courseTipo(c), activo: act(c.id) }))) });
+  res.json({ cursos: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.url + "/", review: rev(C.id, C.url), admin: C.url + "/admin/", api: true, tipo: courseTipo(C), activo: act(C.id), certCliente: envioCertCliente(C.id) }))
+    .concat(EXTRA_COURSES.filter(c => c.activo !== false).map(c => ({ id: c.id, name: c.name, code: c.code, url: c.url + "/", review: rev(c.id, c.url), admin: c.admin, api: false, tipo: courseTipo(c), activo: act(c.id), certCliente: envioCertCliente(c.id) }))) });
 }));
 // Interruptor Activo/Inactivo de un curso (solo visual, en el panel)
 app.put("/api/admin/cursos/estado", needAdmin, wrap(async (req, res) => {
