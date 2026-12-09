@@ -592,6 +592,15 @@ app.delete("/api/admin/workers/:dni/certificado", needAdmin, wrap(async (req, re
   if (!r.rowCount) return res.status(404).json({ error: "No encontrado" });
   res.json({ ok: true, certificado: null });
 }));
+// Restablecer el PIN de un trabajador (lo ha olvidado). Solo cambia pin_hash: no toca progreso, firmas, juegos ni conexiones.
+app.put("/api/admin/workers/:dni/pin", needAdmin, wrap(async (req, res) => {
+  const C = COURSES[reqCourse(req)], dni = normDni(req.params.dni), pin = (req.body || {}).pin;
+  if (!validPin(pin)) return res.status(400).json({ error: "El PIN nuevo debe tener entre 4 y 40 caracteres." });
+  const hash = await bcrypt.hash(pin, 10);
+  const r = await pool.query("UPDATE workers SET pin_hash=$3 WHERE course=$1 AND dni=$2 RETURNING name, dni", [C.id, dni, hash]);
+  if (!r.rows[0]) return res.status(404).json({ error: "No encontrado" });
+  res.json({ ok: true, course: C.id, dni: r.rows[0].dni, name: r.rows[0].name });
+}));
 app.delete("/api/admin/workers/:dni", needAdmin, wrap(async (req, res) => {
   const r = await pool.query("DELETE FROM workers WHERE course=$1 AND dni=$2", [reqCourse(req), normDni(req.params.dni)]);
   res.json({ deleted: r.rowCount });
