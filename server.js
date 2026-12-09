@@ -38,7 +38,7 @@ function mkCourse(id, name, code, meta, url, legacy) {
 }
 const COURSES = {
   taf: mkCourse("taf", "Técnico/a de actividades físicas y entrenamiento", "PRL-TAF-ART19", require("./course-meta.json"), SITE + "/actividad-fisica", "https://curso-prl-tecnico-actividad-fisica.onrender.com"),
-  ofi: Object.assign(mkCourse("ofi", "Personal de oficinas – Grupo Housfy", "PRL-OFI-HOUSFY", require("./courses/ofi-meta.json"), "https://curso-prl-oficina-housfy.onrender.com"), { needSign: true, puesto: "Personal de oficinas", tipo: "clientes" }),
+  ofi: Object.assign(mkCourse("ofi", "Personal de oficinas – Grupo Housfy", "PRL-OFI-HOUSFY", require("./courses/ofi-meta.json"), "https://curso-prl-oficina-housfy.onrender.com"), { needSign: true, puesto: "Personal de oficinas", tipo: "clientes", empresasLista: ["FINQUES FELIU, S.L.", "HOUSFY REAL ESTATE, S.L.", "HRE PROPERTY MGMT IBERIA, S.L.", "HRE GESTIO DE FINQUES, S.L.", "HIBO TECH SERVICES, S.L.", "UNIÓ CATALANA D'ADMINISTRADORS, S.L.", "FINQUES MARTINEZ, S.L.", "DESPATX OLIVARES, S.L.", "HOUSFY SERVICES, S.L.", "HRE PM GIRONA, S.L.", "SERRA EXPERIÈNCIA IMMOBILIÀRIA, S.L.U."] }),
   hbd: mkCourse("hbd", "Higienista bucodental", "PRL-HBD", require("./courses/hbd-meta.json"), SITE + "/higienista-bucodental", "https://curso-prl-higienista-bucodental.onrender.com"),
   bar: mkCourse("bar", "Barista", "PRL-BAR", require("./courses/bar-meta.json"), "https://curso-prl-barista.onrender.com"),
   fis: Object.assign(mkCourse("fis", "Fisioterapeuta", "PRL-FIS", require("./courses/fis-meta.json"), SITE + "/fisioterapeuta", "https://curso-prl-fisioterapeuta.onrender.com"), { needSign: true, puesto: "Fisioterapeuta" }),
@@ -117,6 +117,10 @@ async function init() {
   await pool.query(`CREATE INDEX IF NOT EXISTS sessions_dni_at ON sessions(dni, at DESC)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS workers_company ON workers(lower(company))`);
   await migrateMultiCourse();
+  // Alta por carga del cliente: el trabajador debe aceptar la protección de datos y elegir su PIN en el primer acceso
+  await pool.query(`ALTER TABLE workers ALTER COLUMN consent_at DROP NOT NULL`);
+  await pool.query(`ALTER TABLE workers ADD COLUMN IF NOT EXISTS must_change_pin boolean NOT NULL DEFAULT false`);
+  await pool.query(`ALTER TABLE workers ADD COLUMN IF NOT EXISTS origen varchar(20)`);
   // Firma del trabajador: entrega de información (art. 18 LPRL) y consentimiento/renuncia a la vigilancia de la salud (art. 22 LPRL)
   await pool.query(`CREATE TABLE IF NOT EXISTS firmas(
     course varchar(16) NOT NULL, dni varchar(9) NOT NULL,
@@ -289,7 +293,8 @@ app.use((req, res, next) => {
   next();
 });
 const jsonSmall = express.json({ limit: "64kb" }), jsonSign = express.json({ limit: "600kb" });
-app.use("/api", (req, res, next) => (req.path === "/firma" ? jsonSign : jsonSmall)(req, res, next));
+const jsonCarga = express.json({ limit: "400kb" });
+app.use("/api", (req, res, next) => (req.path === "/firma" ? jsonSign : req.path.startsWith("/cliente/trabajadores/") ? jsonCarga : jsonSmall)(req, res, next));
 app.use("/api", (req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
 
 const loginLimiter = rateLimit({ windowMs: 15 * 60e3, limit: 10, standardHeaders: "draft-7", legacyHeaders: false, message: { error: "Demasiados intentos. Espera 15 minutos." } });
@@ -350,9 +355,29 @@ app.post("/api/login", loginLimiter, wrap(async (req, res) => {
   const r = await pool.query("SELECT * FROM workers WHERE course=$1 AND dni=$2", [C.id, dni]);
   const ok = r.rows[0] ? await bcrypt.compare(b.pin, r.rows[0].pin_hash) : (await bcrypt.compare(b.pin, DUMMY), false);
   if (!ok) return res.status(401).json({ error: "DNI/NIE o PIN incorrectos." });
+  // Alta por carga del cliente: primer acceso pendiente (aceptar protección de datos y elegir PIN). Aún no se da sesión.
+  if (r.rows[0].must_change_pin) return res.json({ setup: true, setupToken: sign({ t: "s", dni, c: C.id }, 1), user: { name: r.rows[0].name, dni, company: r.rows[0].company } });
   await pool.query("UPDATE workers SET last_login=now() WHERE course=$1 AND dni=$2", [C.id, dni]);
   await logConn(req, C.id, dni, "login");
   res.json({ token: sign({ t: "u", dni, c: C.id }, 24 * 30), user: { ...userOut(r.rows[0]), firma: await firmaOf(C.id, dni) }, progress: await loadProgress(C, dni) });
+}));
+
+const setupLimiter = rateLimit({ windowMs: 15 * 60e3, limit: 20, standardHeaders: "draft-7", legacyHeaders: false, message: { error: "Demasiados intentos. Espera 15 minutos." } });
+app.post("/api/setup", setupLimiter, wrap(async (req, res) => {
+  const b = req.body || {}, p = verify(b.setupToken);
+  if (!p || p.t !== "s" || !courseId(p.c)) return res.status(401).json({ error: "El paso ha caducado. Vuelve a acceder con tu DNI/NIE y el PIN inicial." });
+  const C = COURSES[p.c];
+  if (b.consent !== true) return res.status(400).json({ error: "Debes aceptar la información de protección de datos." });
+  if (!validPin(b.pin)) return res.status(400).json({ error: "El PIN debe tener entre 4 y 40 caracteres." });
+  const cur = await pool.query("SELECT pin_hash, must_change_pin FROM workers WHERE course=$1 AND dni=$2", [C.id, p.dni]);
+  if (!cur.rows[0]) return res.status(401).json({ error: "Usuario no encontrado." });
+  if (!cur.rows[0].must_change_pin) return res.status(409).json({ error: "Este paso ya está completado. Accede con tu DNI/NIE y tu PIN." });
+  if (await bcrypt.compare(b.pin, cur.rows[0].pin_hash)) return res.status(400).json({ error: "Elige un PIN distinto del PIN inicial." });
+  const hash = await bcrypt.hash(b.pin, 10);
+  const r = await pool.query("UPDATE workers SET pin_hash=$3, consent_at=now(), must_change_pin=false, last_login=now() WHERE course=$1 AND dni=$2 AND must_change_pin RETURNING *", [C.id, p.dni, hash]);
+  if (!r.rows[0]) return res.status(409).json({ error: "Este paso ya está completado. Accede con tu DNI/NIE y tu PIN." });
+  await logConn(req, C.id, p.dni, "login");
+  res.json({ token: sign({ t: "u", dni: p.dni, c: C.id }, 24 * 30), user: { ...userOut(r.rows[0]), firma: await firmaOf(C.id, p.dni) }, progress: await loadProgress(C, p.dni) });
 }));
 
 app.get("/api/me", needUser, wrap(async (req, res) => {
@@ -491,7 +516,7 @@ app.post("/api/admin/login", adminLimiter, (req, res) => {
 
 const LIST_SQL = `SELECT w.course,w.dni,w.name,w.company,w.email,w.created_at,w.last_login,
   coalesce(p.pct,0) pct,p.data,p.exam_ok,p.exam_n,coalesce(p.passed,false) passed,to_char(p.passed_at,'YYYY-MM-DD') passed_at,p.updated_at,coalesce(p.time_sec,0) time_sec,
-  w.cert_at,w.cert_origen,
+  w.cert_at,w.cert_origen,w.origen,w.must_change_pin,
   (SELECT count(*)::int FROM sessions s WHERE s.course=w.course AND s.dni=w.dni) connections,
   (SELECT json_build_object('at',f.signed_at,'medical',f.medical) FROM firmas f WHERE f.course=w.course AND f.dni=w.dni) firma
   FROM workers w LEFT JOIN progress p USING(course,dni) WHERE w.course=$1`;
@@ -503,7 +528,8 @@ function rowOut(C, r) {
     modules: LESSONS.map((n, m) => ({ done: [...Array(n).keys()].filter(i => d.done[`${m}-${i}`]).length + (d.done[`${m}-final`] ? 1 : 0), total: n + 1, final: d.scores[`${m}-final`] ?? null })),
     scores: d.scores, timeByKey: d.timeByKey, attempts: d.attempts, connections: r.connections || 0,
     attemptsTotal: Object.values(d.attempts).reduce((a, b) => a + b, 0), firma: r.firma || null,
-    certificado: r.cert_at ? { at: r.cert_at, origen: r.cert_origen || null } : null };
+    certificado: r.cert_at ? { at: r.cert_at, origen: r.cert_origen || null } : null,
+    origen: r.origen || null, primerAccesoPendiente: !!r.must_change_pin };
 }
 // Cursos disponibles y nº de personas en cada uno (para el selector del panel)
 app.get("/api/admin/courses", needAdmin, wrap(async (req, res) => {
@@ -638,7 +664,7 @@ function clientViewOf(tok) {
   for (const [k, v] of Object.entries(CLIENT_VIEW_TOKENS)) if (k.length >= 24 && crypto.timingSafeEqual(sha(k), h) && v && typeof v === "object") found = v;
   if (!found) return null;
   const courses = (Array.isArray(found.courses) ? found.courses : []).filter(c => COURSES[c]);
-  return courses.length ? { courses, nombre: clean(found.nombre, 80) || "Cliente" } : null;
+  return courses.length ? { courses, nombre: clean(found.nombre, 80) || "Cliente", puedeCargar: found.puedeCargar === true } : null;
 }
 const clienteLimiter = rateLimit({ windowMs: 15 * 60e3, limit: 120, standardHeaders: "draft-7", legacyHeaders: false, message: { error: "Demasiadas peticiones. Espera unos minutos." } });
 const madDate = d => { if (!d) return null; const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(d)).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}`; };
@@ -660,7 +686,7 @@ function clienteRow(C, r) {
   const examen = passed ? "apto" : (r.exam_ok != null || d.exam) ? "no_apto" : "pendiente";
   return {
     curso: C.id, nombre: r.name, dni: r.dni, sociedad: r.company || "", pct,
-    actual: started || passed ? posicionActual(C, d, passed) : "Sin empezar",
+    actual: r.must_change_pin ? "Pendiente de primer acceso" : started || passed ? posicionActual(C, d, passed) : "Sin empezar",
     estado, examen,
     examenNota: r.exam_ok != null && r.exam_n ? `${r.exam_ok}/${r.exam_n}` : null,
     fechaFinalizacion: passed ? r.passed_at : null,
@@ -677,7 +703,67 @@ app.get("/api/cliente/progreso", clienteLimiter, wrap(async (req, res) => {
     const r = await pool.query(LIST_SQL + " ORDER BY w.company, w.name", [C.id]);
     for (const x of r.rows) trabajadores.push(clienteRow(C, x));
   }
-  res.json({ cliente: cv.nombre, cursos: cv.courses.map(c => ({ id: c, nombre: COURSES[c].name })), generado: new Date().toISOString(), trabajadores });
+  const CC = cv.puedeCargar ? cargaCurso(cv) : null;
+  res.json({ cliente: cv.nombre, cursos: cv.courses.map(c => ({ id: c, nombre: COURSES[c].name })), generado: new Date().toISOString(), trabajadores,
+    carga: CC ? { permitido: true, curso: CC.id, empresas: CC.empresasLista, url: CC.url, max: CARGA_MAX } : { permitido: false } });
+}));
+
+// ---------- Carga de trabajadores por el cliente (solo altas nuevas; nunca modifica ni borra) ----------
+const CARGA_MAX = 500;
+const cargaCurso = cv => { const c = cv.courses.find(id => COURSES[id] && COURSES[id].empresasLista); return c ? COURSES[c] : null; };
+const normEmp = s => String(s || "").normalize("NFC").replace(/\s+/g, " ").trim().toLocaleUpperCase("es");
+async function validarFilas(C, filas) {
+  const emp = new Map(C.empresasLista.map(e => [normEmp(e), e]));
+  const out = [], vistos = new Map();
+  filas.forEach((f, i) => {
+    const o = f && typeof f === "object" ? f : {};
+    const nombre = clean(o.nombre, 80), dni = normDni(clean(o.dni, 20)), correo = clean(o.correo, 100).toLowerCase(), sociedadIn = clean(o.sociedad, 120);
+    const fila = Number.isInteger(o.fila) && o.fila > 0 && o.fila < 100000 ? o.fila : i + 2;
+    const errores = [], sociedad = emp.get(normEmp(sociedadIn)) || null;
+    if (nombre.length < 5 || !nombre.includes(" ")) errores.push("nombre y apellidos");
+    if (!validDni(dni)) errores.push("DNI/NIE no válido (revisa la letra)");
+    if (!sociedad) errores.push("sociedad no reconocida (debe ser una de la lista)");
+    if (!validMail(correo)) errores.push("correo no válido");
+    if (validDni(dni)) { if (vistos.has(dni)) errores.push(`DNI/NIE repetido en el archivo (también en la fila ${vistos.get(dni)})`); else vistos.set(dni, fila); }
+    out.push({ fila, nombre, dni, sociedad: sociedad || sociedadIn, correo, estado: errores.length ? "error" : "ok", errores });
+  });
+  const dnis = [...new Set(out.filter(x => validDni(x.dni)).map(x => x.dni))];
+  const ex = dnis.length ? new Set((await pool.query("SELECT dni FROM workers WHERE course=$1 AND dni = ANY($2::text[])", [C.id, dnis])).rows.map(x => x.dni)) : new Set();
+  for (const x of out) if (ex.has(x.dni) && !x.errores.some(e => e.startsWith("DNI/NIE repetido"))) { x.estado = "omitir"; x.errores = ["ya dado de alta, se omite"]; }
+  return out;
+}
+function cargaCtx(req, res) {
+  const cv = clientViewOf(req.get("x-client-token") || "");
+  if (!cv) { res.status(401).json({ error: "Enlace no válido. Pide a Previjob el enlace de acceso." }); return null; }
+  const C = cv.puedeCargar ? cargaCurso(cv) : null;
+  if (!C) { res.status(403).json({ error: "Este enlace no tiene permiso para cargar trabajadores." }); return null; }
+  const filas = req.body && req.body.filas;
+  if (!Array.isArray(filas) || !filas.length) { res.status(400).json({ error: "No hay filas que cargar." }); return null; }
+  if (filas.length > CARGA_MAX) { res.status(400).json({ error: `Máximo ${CARGA_MAX} trabajadores por carga. Divide el archivo.` }); return null; }
+  return { C, filas };
+}
+const cuenta = v => ({ nuevos: v.filter(x => x.estado === "ok").length, omitidos: v.filter(x => x.estado === "omitir").length, errores: v.filter(x => x.estado === "error").length });
+const cargaValLimiter = rateLimit({ windowMs: 60 * 60e3, limit: 60, standardHeaders: "draft-7", legacyHeaders: false, message: { error: "Demasiadas comprobaciones. Inténtalo más tarde." } });
+const cargaLimiter = rateLimit({ windowMs: 60 * 60e3, limit: 10, standardHeaders: "draft-7", legacyHeaders: false, message: { error: "Demasiadas cargas seguidas. Inténtalo más tarde." } });
+app.post("/api/cliente/trabajadores/validar", cargaValLimiter, wrap(async (req, res) => {
+  const x = cargaCtx(req, res); if (!x) return;
+  const filas = await validarFilas(x.C, x.filas);
+  res.json({ filas, resumen: cuenta(filas) });
+}));
+app.post("/api/cliente/trabajadores/carga", cargaLimiter, wrap(async (req, res) => {
+  const x = cargaCtx(req, res); if (!x) return;
+  const { C } = x, filas = await validarFilas(C, x.filas), creados = [];
+  for (const f of filas) {
+    if (f.estado !== "ok") continue;
+    const pin = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+    const hash = await bcrypt.hash(pin, 10);
+    const r = await pool.query(`INSERT INTO workers(course,dni,name,company,email,pin_hash,consent_at,last_login,must_change_pin,origen) VALUES($1,$2,$3,$4,$5,$6,NULL,NULL,true,'carga_cliente') ON CONFLICT(course,dni) DO NOTHING RETURNING dni`, [C.id, f.dni, f.nombre, f.sociedad, f.correo, hash]);
+    if (!r.rows[0]) { f.estado = "omitir"; f.errores = ["ya dado de alta, se omite"]; continue; }
+    await storeProgress(C, f.dni, enforce(C, sanitize(C, {})).data);
+    f.estado = "creado"; creados.push({ nombre: f.nombre, dni: f.dni, sociedad: f.sociedad, correo: f.correo, pin });
+  }
+  res.set("Cache-Control", "no-store");
+  res.json({ creados, filas: filas.map(f => ({ fila: f.fila, dni: f.dni, estado: f.estado, errores: f.errores })), resumen: { creados: creados.length, omitidos: filas.filter(f => f.estado === "omitir").length, errores: filas.filter(f => f.estado === "error").length }, url: C.url });
 }));
 
 // ---------- estáticos: solo el curso y el panel ----------
@@ -689,6 +775,7 @@ app.get("/admin/certificado-plantilla.html", (req, res) => { res.set("Cache-Cont
 app.get("/admin/firma-sello.png", (req, res) => { res.set("Cache-Control", "public, max-age=86400"); res.sendFile(path.join(__dirname, "panel", "firma-sello.png")); });
 app.get("/admin/logo-certificado.png", (req, res) => { res.set("Cache-Control", "public, max-age=86400"); res.sendFile(path.join(__dirname, "panel", "logo-certificado.png")); });
 app.get("/cliente", (req, res, next) => req.path.endsWith("/") ? next() : res.redirect(301, "/cliente/" + (req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "")));
+app.get("/cliente/xlsx.full.min.js", (req, res) => { res.set({ "Cache-Control": "public, max-age=86400", "Content-Type": "application/javascript; charset=utf-8" }); res.sendFile(path.join(__dirname, "cliente", "xlsx.full.min.js")); });
 app.get(["/cliente/", "/cliente/index.html"], (req, res) => { res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" }); res.sendFile(path.join(__dirname, "cliente", "index.html")); });
 app.use((req, res) => res.status(404).json({ error: "No encontrado" }));
 

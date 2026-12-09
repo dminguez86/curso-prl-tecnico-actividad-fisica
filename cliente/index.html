@@ -18,6 +18,11 @@ th[aria-sort="ascending"]:after{content:" ▲"}th[aria-sort="descending"]:after{
 .bar{width:80px;height:8px;background:#e3ebf0;border-radius:9px;display:inline-block;vertical-align:middle;margin-right:6px}.bar i{display:block;height:100%;background:var(--acc);border-radius:9px}
 .st{display:inline-block;border-radius:7px;padding:2px 8px;font-weight:800;white-space:nowrap;font-size:.82rem}
 .st.apto{background:#e3f6ea;color:#0f7a35}.st.no_apto{background:#fde8e8;color:var(--ko)}.st.en_curso{background:#fff3d6;color:#7a5200}.st.sin_empezar,.st.pendiente{background:#eceff1;color:#546470}
+.carga h3{margin:.1rem 0 .4rem}.carga ol{margin:.3rem 0 .8rem;padding-left:1.2rem;color:var(--mut);font-size:.9rem}
+.row-ok td:first-child{box-shadow:inset 4px 0 0 var(--acc)}.row-omitir td:first-child{box-shadow:inset 4px 0 0 #f0a500}.row-error td:first-child{box-shadow:inset 4px 0 0 var(--ko)}.row-error{background:#fff6f6}.row-omitir{background:#fffaf0}
+.st.ok,.st.creado{background:#e3f6ea;color:#0f7a35}.st.omitir{background:#fff3d6;color:#7a5200}.st.error{background:#fde8e8;color:var(--ko)}
+.warn{background:#fff3d6;border:1px solid #efd48a;border-radius:10px;padding:10px 12px;color:#5c4000;margin:10px 0}.okbox{background:#e3f6ea;border:1px solid #b9e6c8;border-radius:10px;padding:10px 12px;color:#0f5c2a;margin:10px 0}
+.btn.big{padding:11px 16px;font-size:1rem}.sum{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.sum span{padding:4px 10px;border-radius:999px;font-weight:700;font-size:.85rem}
 .err{color:var(--ko);font-weight:600}.mut{color:var(--mut)}footer{color:var(--mut);font-size:.8rem;text-align:center;padding:6px 0 24px}
 [hidden]{display:none!important}
 @media (max-width:640px){main{padding:10px}th,td{padding:6px;font-size:.84rem}.bar{width:50px}header h1{font-size:1rem}}
@@ -33,16 +38,23 @@ th[aria-sort="ascending"]:after{content:" ▲"}th[aria-sort="descending"]:after{
 <select id="est" aria-label="Estado"><option value="">Todos los estados</option><option value="sin_empezar">Sin empezar</option><option value="en_curso">En curso</option><option value="apto">Apto</option></select>
 <button id="xls" class="btn">⬇️ Descargar Excel</button><button id="csv">⬇️ CSV</button><button id="rf" title="Volver a cargar los datos">🔄 Actualizar</button>
 </div>
+<div class="card carga" id="cargaCard" hidden>
+<h3>👥 Alta de trabajadores desde Excel</h3>
+<ol><li>Descarga la plantilla y rellena una fila por trabajador (nombre y apellidos, DNI/NIE, sociedad del grupo y correo corporativo).</li><li>Pulsa «Cargar trabajadores», elige el archivo (.xlsx, .xls o .csv) y revisa la vista previa.</li><li>Confirma: se crean las altas nuevas y se descarga un Excel con el PIN inicial de cada trabajador para que se lo hagáis llegar. En su primer acceso aceptarán la protección de datos y elegirán su propio PIN.</li></ol>
+<div class="tools"><button id="tpl">📄 Descargar plantilla</button><button id="up" class="btn">⬆️ Cargar trabajadores</button><input type="file" id="file" accept=".xlsx,.xls,.csv" hidden><small class="mut">Los trabajadores que ya estén dados de alta se omiten (no se les cambia el PIN ni el progreso). Cada trabajador también puede darse de alta por su cuenta desde el enlace del curso.</small></div>
+<div id="prev" hidden></div><div id="res" hidden></div>
+</div>
 <div class="card"><div class="tw"><table><thead><tr>
 <th data-s="nombre">Nombre</th><th data-s="dni">DNI/NIE</th><th data-s="sociedad">Sociedad</th><th data-s="pct">% avance</th><th data-s="actual">Lección / apartado actual</th><th data-s="estado">Estado</th><th data-s="examen">Examen final</th><th data-s="fechaFinalizacion">Fecha de finalización</th><th data-s="fechaAlta">Fecha de alta</th>
 </tr></thead><tbody id="tb"></tbody></table></div><p class="mut" id="cnt"></p></div>
 <footer>Previjob · Los datos se actualizan en tiempo real con el avance de cada trabajador. Esta página no permite modificar nada.</footer>
 </div>
 </main>
+<script src="xlsx.full.min.js" defer></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const EST={sin_empezar:"Sin empezar",en_curso:"En curso",apto:"Apto"},EXA={apto:"Apto",no_apto:"No apto",pendiente:"Pendiente"};
-let K="",DATA=null,W=[],SORT={s:"sociedad",d:1};
+let CARGA=null,K="",DATA=null,W=[],SORT={s:"sociedad",d:1};
 try{const u=new URL(location.href),k=u.searchParams.get("k");if(k){sessionStorage.setItem("cliK",k);u.searchParams.delete("k");history.replaceState(null,"",u.pathname+(u.search||"")+u.hash)}K=sessionStorage.getItem("cliK")||""}catch(e){K=new URLSearchParams(location.search).get("k")||""}
 const fd=s=>s?/^\d{4}-\d{2}-\d{2}$/.test(s)?s.split("-").reverse().join("/"):s:"—";
 async function load(){
@@ -51,7 +63,7 @@ async function load(){
   if(r.status===401)return bad();if(!r.ok)throw new Error(r.status);
   DATA=await r.json();W=DATA.trabajadores||[];
  }catch(e){$("#app").hidden=false;$("#tb").innerHTML='<tr><td colspan="9" class="err">No se han podido cargar los datos. Pulsa 🔄 Actualizar.</td></tr>';return}
- $("#bad").hidden=true;$("#app").hidden=false;
+ $("#bad").hidden=true;$("#app").hidden=false;CARGA=DATA.carga&&DATA.carga.permitido?DATA.carga:null;$("#cargaCard").hidden=!CARGA;
  document.title="Progreso del curso PRL – "+DATA.cliente;$("#ttl").textContent="Progreso del curso PRL – "+DATA.cliente;
  const socs=[...new Set(W.map(w=>w.sociedad).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es")),cur=$("#soc").value;
  $("#soc").innerHTML='<option value="">Todas las sociedades</option>'+socs.map(s=>`<option>${esc(s)}</option>`).join("");$("#soc").value=socs.includes(cur)?cur:"";
@@ -78,8 +90,54 @@ function dl(blob,name){const a=document.createElement("a");a.href=URL.createObje
 $("#csv").onclick=()=>{const c=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[";\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
  dl(new Blob(["\ufeff"+[cols.map(c=>c[1]),...filtered().map(w=>cols.map(c=>val(w,c[0])))].map(l=>l.map(c).join(";")).join("\r\n")],{type:"text/csv;charset=utf-8"}),fname("csv"))};
 // Excel (.xls): tabla HTML que Excel abre directamente, sin librerías externas
-$("#xls").onclick=()=>{const L=filtered(),t=DATA?"Progreso del curso PRL – "+DATA.cliente:"Progreso del curso PRL";
+$("#xls").onclick=()=>{if(window.XLSX){const L=filtered(),ws=XLSX.utils.aoa_to_sheet([cols.map(c=>c[1]),...L.map(w=>cols.map(c=>c[0]==="pct"?w.pct:String(val(w,c[0])))) ]);ws["!cols"]=[30,13,36,10,52,13,16,18,14].map(wch=>({wch}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Progreso");XLSX.writeFile(wb,fname("xlsx"));return}
+ const L=filtered(),t=DATA?"Progreso del curso PRL – "+DATA.cliente:"Progreso del curso PRL";
  const h=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><style>td,th{border:.5pt solid #999;mso-number-format:"\\@"}th{background:#e8f1f7}</style></head><body><table><tr><th colspan="${cols.length}">${esc(t)}</th></tr><tr>${cols.map(c=>`<th>${esc(c[1])}</th>`).join("")}</tr>${L.map(w=>`<tr>${cols.map(c=>`<td>${esc(val(w,c[0]))}</td>`).join("")}</tr>`).join("")}</table></body></html>`;
  dl(new Blob(["\ufeff"+h],{type:"application/vnd.ms-excel"}),fname("xls"))};
+
+// ---------- Carga de trabajadores ----------
+const normH=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const COLS={nombre:/nombre|apellid/,dni:/\bdni\b|\bnie\b/,sociedad:/sociedad|empresa/,correo:/correo|mail/};
+function needX(){if(!window.XLSX){alert("Se está cargando el lector de Excel. Inténtalo de nuevo en unos segundos.");return false}return true}
+$("#tpl").onclick=()=>{if(!needX())return;const wb=XLSX.utils.book_new();
+ const ws=XLSX.utils.aoa_to_sheet([["Nombre y apellidos","DNI/NIE","Sociedad","Correo corporativo"]]);ws["!cols"]=[{wch:34},{wch:14},{wch:44},{wch:36}];XLSX.utils.book_append_sheet(wb,ws,"Trabajadores");
+ const w2=XLSX.utils.aoa_to_sheet([["Sociedades válidas (escribe la sociedad exactamente así)"],...CARGA.empresas.map(e=>[e])]);w2["!cols"]=[{wch:60}];XLSX.utils.book_append_sheet(wb,w2,"Sociedades");
+ const w3=XLSX.utils.aoa_to_sheet([["Instrucciones"],["1. Una fila por trabajador en la hoja «Trabajadores», debajo de los títulos."],["2. Sociedad: una de las de la hoja «Sociedades», tal cual."],["3. Correo: el correo corporativo (no uno personal)."],["4. DNI/NIE con su letra, sin espacios ni guiones."],["5. No borres ni cambies el orden de las columnas."]]);w3["!cols"]=[{wch:80}];XLSX.utils.book_append_sheet(wb,w3,"Instrucciones");
+ XLSX.writeFile(wb,"plantilla-alta-trabajadores.xlsx")};
+$("#up").onclick=()=>{if(needX())$("#file").click()};
+$("#file").onchange=async ev=>{const f=ev.target.files[0];ev.target.value="";if(!f)return;$("#res").hidden=true;
+ try{const buf=await f.arrayBuffer();let wb;
+  if(/\.csv$/i.test(f.name)){let t=new TextDecoder("utf-8").decode(buf);if(t.includes("\ufffd"))t=new TextDecoder("windows-1252").decode(buf);wb=XLSX.read(t.replace(/^\ufeff/,""),{type:"string",raw:true})}else wb=XLSX.read(buf,{type:"array",cellDates:false});
+  const ws=wb.Sheets[wb.SheetNames.find(n=>/trabajador/i.test(n))||wb.SheetNames[0]];
+  const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:"",blankrows:true});
+  let hi=-1,map=null;for(let i=0;i<Math.min(rows.length,15);i++){const m={};rows[i].forEach((c,j)=>{const h=normH(c);for(const k in COLS)if(m[k]==null&&COLS[k].test(h))m[k]=j});if(Object.keys(COLS).every(k=>m[k]!=null)){hi=i;map=m;break}}
+  if(!map)return showErr("No encuentro las columnas «Nombre y apellidos», «DNI/NIE», «Sociedad» y «Correo corporativo». Usa la plantilla.");
+  const filas=[];for(let i=hi+1;i<rows.length;i++){const r=rows[i],g=k=>String(r[map[k]]??"").trim();const o={fila:i+1,nombre:g("nombre"),dni:g("dni"),sociedad:g("sociedad"),correo:g("correo")};if(o.nombre||o.dni||o.sociedad||o.correo)filas.push(o)}
+  if(!filas.length)return showErr("El archivo no tiene filas con datos.");
+  if(filas.length>CARGA.max)return showErr(`El archivo tiene ${filas.length} filas; el máximo por carga es ${CARGA.max}. Divídelo en varios archivos.`);
+  $("#prev").hidden=false;$("#prev").innerHTML='<p class="mut">Comprobando '+filas.length+' filas…</p>';
+  const r=await fetch("/api/cliente/trabajadores/validar",{method:"POST",headers:{"Content-Type":"application/json","X-Client-Token":K},body:JSON.stringify({filas})});const j=await r.json().catch(()=>({}));
+  if(!r.ok)return showErr(j.error||"No se ha podido comprobar el archivo.");
+  preview(j,filas)}catch(e){showErr("No se ha podido leer el archivo. Comprueba que es un Excel (.xlsx, .xls) o un CSV.")}};
+function showErr(m){$("#prev").hidden=false;$("#prev").innerHTML=`<p class="err">${esc(m)}</p>`}
+const ETQ={ok:"Se dará de alta",omitir:"Ya dado de alta, se omite",error:"Error",creado:"Creado"};
+function preview(j,filas){const R=j.resumen;
+ $("#prev").innerHTML=`<h3>Vista previa de la carga</h3><div class="sum"><span class="st ok">${R.nuevos} nuevos</span><span class="st omitir">${R.omitidos} ya dados de alta (se omiten)</span><span class="st error">${R.errores} con errores</span></div>
+ ${R.errores?'<p class="err">Las filas con error NO se cargarán. Puedes corregir el archivo y volver a subirlo, o continuar solo con las filas correctas.</p>':""}
+ <div class="tw" style="max-height:420px;overflow:auto"><table><thead><tr><th>Fila</th><th>Nombre</th><th>DNI/NIE</th><th>Sociedad</th><th>Correo</th><th>Resultado</th></tr></thead><tbody>${j.filas.map(f=>`<tr class="row-${f.estado}"><td>${f.fila}</td><td>${esc(f.nombre)}</td><td>${esc(f.dni)}</td><td>${esc(f.sociedad)}</td><td>${esc(f.correo)}</td><td><span class="st ${f.estado}">${ETQ[f.estado]}</span>${f.estado==="error"?'<br><small class="err">'+esc(f.errores.join("; "))+"</small>":""}</td></tr>`).join("")}</tbody></table></div>
+ <div class="tools" style="margin-top:10px"><button class="btn big" id="conf" ${R.nuevos?"":"disabled"}>✅ Confirmar alta de ${R.nuevos} trabajador${R.nuevos===1?"":"es"}</button><button id="canc">Cancelar</button></div>`;
+ $("#canc").onclick=()=>{$("#prev").hidden=true;$("#prev").innerHTML=""};
+ $("#conf").onclick=async()=>{const b=$("#conf");b.disabled=true;b.textContent="Creando altas… puede tardar un momento";
+  try{const r=await fetch("/api/cliente/trabajadores/carga",{method:"POST",headers:{"Content-Type":"application/json","X-Client-Token":K},body:JSON.stringify({filas})});const j2=await r.json().catch(()=>({}));
+   if(!r.ok){showErr(j2.error||"No se ha podido completar la carga.");return}
+   $("#prev").hidden=true;$("#prev").innerHTML="";done(j2);load()}catch(e){showErr("No se ha podido completar la carga (sin conexión). Revisa el listado antes de repetirla: los ya creados se omitirán.")}}}
+let PINS=null;
+function done(j){PINS={creados:j.creados,url:j.url};const R=j.resumen;$("#res").hidden=false;
+ $("#res").innerHTML=`<h3>Carga completada</h3><div class="okbox"><b>${R.creados}</b> trabajador${R.creados===1?"":"es"} dado${R.creados===1?"":"s"} de alta · ${R.omitidos} omitido${R.omitidos===1?"":"s"} · ${R.errores} con error.</div>
+ ${R.creados?`<div class="warn"><b>Descarga ahora el Excel con los PIN iniciales.</b> Por seguridad los PIN solo se muestran esta vez: no se guardan y no se pueden volver a consultar. Si alguien pierde el suyo, Previjob puede restablecérselo.</div><div class="tools"><button class="btn big" id="dlp">⬇️ Descargar Excel con PIN</button></div><p class="mut">Cada trabajador entra en <b>${esc(j.url)}</b> con su DNI/NIE y su PIN inicial; en el primer acceso aceptará la protección de datos y elegirá su propio PIN.</p>`:""}`;
+ const b=$("#dlp");if(b)b.onclick=dlPins;if(R.creados)dlPins()}
+function dlPins(){if(!PINS||!window.XLSX)return;const rows=[["Nombre y apellidos","DNI/NIE","Sociedad","Correo corporativo","PIN inicial","Enlace del curso"],...PINS.creados.map(c=>[c.nombre,c.dni,c.sociedad,c.correo,c.pin,PINS.url])];
+ const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:34},{wch:14},{wch:44},{wch:36},{wch:12},{wch:44}];for(let r=1;r<rows.length;r++){const c=ws["E"+(r+1)];if(c){c.t="s";c.z="@"}}
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"PIN iniciales");XLSX.writeFile(wb,"pin-iniciales-"+new Date().toISOString().slice(0,16).replace(/[-:T]/g,"")+".xlsx")}
 load();
 </script></body></html>
