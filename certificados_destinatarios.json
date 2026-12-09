@@ -4,10 +4,7 @@
     "cc": "d.minguez@previjob.com"
   },
   "ofi": {
-    "to": [
-      "lorena.segura@housfy.com",
-      "anna.forgas@housfy.com"
-    ],
+    "to": "people@housfy.com",
     "enviar": true,
     "cc": "d.minguez@previjob.com"
   },

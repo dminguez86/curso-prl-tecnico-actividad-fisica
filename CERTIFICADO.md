@@ -35,7 +35,7 @@ El temario, las horas oficiales del certificado y la equivalencia de empresa/NIF
 
 ## Envío al cliente y marca en el panel
 
-- Destinatarios: `certificados_destinatarios.json` (correo o lista, o `{to, cc}`). Cátering: `marger2010@originalcatering.es`, copia a `d.minguez@previjob.com`. Housfy (ofi): Lorena Segura y Anna Forgàs. El JSON incluye `cliente_email` y `cliente_cc`.
+- Destinatarios: `certificados_destinatarios.json` (correo o lista, o `{to, cc}`). Cátering: `marger2010@originalcatering.es`, copia a `d.minguez@previjob.com`. Housfy (ofi): people@housfy.com (desde el 09/12/2026; antes Lorena Segura y Anna Forgàs). El JSON incluye `cliente_email` y `cliente_cc`.
 
 - Oficinas (Housfy, `ofi`): acción «RIESGOS ESPECÍFICOS DE TRABAJOS DE OFICINA», 2 h, temario = títulos de las lecciones (`courses/ofi-cert.json`). Las 11 empresas del grupo van con su NIF; el cruce es insensible a mayúsculas y puntuación. Si la empresa del alumno no está en la tabla, `cliente_bloqueo` es `empresa sin NIF` y no se envía. El envío al cliente de Housfy queda con `enviar: false` hasta el visto bueno de David.
 - El estado «certificado enviado» vive en la API (`workers.cert_at`, `workers.cert_origen`: `manual` o `automatico`). Se ve en la columna «Certificado» del panel, con filtro, y se puede marcar o desmarcar a mano (con confirmación).
