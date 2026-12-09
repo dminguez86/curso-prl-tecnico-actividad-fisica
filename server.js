@@ -776,6 +776,7 @@ app.get("/admin/firma-sello.png", (req, res) => { res.set("Cache-Control", "publ
 app.get("/admin/logo-certificado.png", (req, res) => { res.set("Cache-Control", "public, max-age=86400"); res.sendFile(path.join(__dirname, "panel", "logo-certificado.png")); });
 app.get("/cliente", (req, res, next) => req.path.endsWith("/") ? next() : res.redirect(301, "/cliente/" + (req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "")));
 app.get("/cliente/xlsx.full.min.js", (req, res) => { res.set({ "Cache-Control": "public, max-age=86400", "Content-Type": "application/javascript; charset=utf-8" }); res.sendFile(path.join(__dirname, "cliente", "xlsx.full.min.js")); });
+app.get("/cliente/plantilla-alta-trabajadores.xlsx", (req, res) => { res.set({ "Cache-Control": "no-cache" }); res.sendFile(path.join(__dirname, "cliente", "plantilla-alta-trabajadores.xlsx")); });
 app.get(["/cliente/", "/cliente/index.html"], (req, res) => { res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" }); res.sendFile(path.join(__dirname, "cliente", "index.html")); });
 app.use((req, res) => res.status(404).json({ error: "No encontrado" }));
 

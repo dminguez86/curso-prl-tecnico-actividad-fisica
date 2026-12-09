@@ -99,11 +99,7 @@ $("#xls").onclick=()=>{if(window.XLSX){const L=filtered(),ws=XLSX.utils.aoa_to_s
 const normH=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const COLS={nombre:/nombre|apellid/,dni:/\bdni\b|\bnie\b/,sociedad:/sociedad|empresa/,correo:/correo|mail/};
 function needX(){if(!window.XLSX){alert("Se está cargando el lector de Excel. Inténtalo de nuevo en unos segundos.");return false}return true}
-$("#tpl").onclick=()=>{if(!needX())return;const wb=XLSX.utils.book_new();
- const ws=XLSX.utils.aoa_to_sheet([["Nombre y apellidos","DNI/NIE","Sociedad","Correo corporativo"]]);ws["!cols"]=[{wch:34},{wch:14},{wch:44},{wch:36}];XLSX.utils.book_append_sheet(wb,ws,"Trabajadores");
- const w2=XLSX.utils.aoa_to_sheet([["Sociedades válidas (escribe la sociedad exactamente así)"],...CARGA.empresas.map(e=>[e])]);w2["!cols"]=[{wch:60}];XLSX.utils.book_append_sheet(wb,w2,"Sociedades");
- const w3=XLSX.utils.aoa_to_sheet([["Instrucciones"],["1. Una fila por trabajador en la hoja «Trabajadores», debajo de los títulos."],["2. Sociedad: una de las de la hoja «Sociedades», tal cual."],["3. Correo: el correo corporativo (no uno personal)."],["4. DNI/NIE con su letra, sin espacios ni guiones."],["5. No borres ni cambies el orden de las columnas."]]);w3["!cols"]=[{wch:80}];XLSX.utils.book_append_sheet(wb,w3,"Instrucciones");
- XLSX.writeFile(wb,"plantilla-alta-trabajadores.xlsx")};
+$("#tpl").onclick=()=>{const a=document.createElement("a");a.href="plantilla-alta-trabajadores.xlsx";a.download="plantilla-alta-trabajadores.xlsx";document.body.appendChild(a);a.click();a.remove()};
 $("#up").onclick=()=>{if(needX())$("#file").click()};
 $("#file").onchange=async ev=>{const f=ev.target.files[0];ev.target.value="";if(!f)return;$("#res").hidden=true;
  try{const buf=await f.arrayBuffer();let wb;
