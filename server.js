@@ -625,6 +625,61 @@ app.get("/api/admin/export.csv", needAdmin, wrap(async (req, res) => {
   res.send("\ufeff" + lines.map(l => l.map(csvCell).join(";")).join("\r\n"));
 }));
 
+// ---------- Vista de progreso para el cliente (solo lectura) ----------
+// Enlaces por cliente con la variable de entorno CLIENT_VIEW_TOKENS = {"<token>":{"courses":["ofi"],"nombre":"Grupo Housfy"}}.
+// Solo devuelve los trabajadores de los cursos del token: sin PIN, sin correos, sin firmas, sin datos de administración.
+let CLIENT_VIEW_TOKENS = {};
+try { CLIENT_VIEW_TOKENS = JSON.parse(process.env.CLIENT_VIEW_TOKENS || "{}"); if (!CLIENT_VIEW_TOKENS || typeof CLIENT_VIEW_TOKENS !== "object" || Array.isArray(CLIENT_VIEW_TOKENS)) CLIENT_VIEW_TOKENS = {}; } catch (e) { console.warn("CLIENT_VIEW_TOKENS no es un JSON válido"); CLIENT_VIEW_TOKENS = {}; }
+const sha = s => crypto.createHash("sha256").update(String(s)).digest();
+function clientViewOf(tok) {
+  if (typeof tok !== "string" || tok.length < 24 || tok.length > 200) return null;
+  const h = sha(tok);
+  let found = null;
+  for (const [k, v] of Object.entries(CLIENT_VIEW_TOKENS)) if (k.length >= 24 && crypto.timingSafeEqual(sha(k), h) && v && typeof v === "object") found = v;
+  if (!found) return null;
+  const courses = (Array.isArray(found.courses) ? found.courses : []).filter(c => COURSES[c]);
+  return courses.length ? { courses, nombre: clean(found.nombre, 80) || "Cliente" } : null;
+}
+const clienteLimiter = rateLimit({ windowMs: 15 * 60e3, limit: 120, standardHeaders: "draft-7", legacyHeaders: false, message: { error: "Demasiadas peticiones. Espera unos minutos." } });
+const madDate = d => { if (!d) return null; const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(d)).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}`; };
+// Apartado/lección en la que está el alumno: primer hito de la secuencia que aún no ha superado (avance secuencial)
+function posicionActual(C, d, passed) {
+  if (passed) return "Curso finalizado";
+  const off = C.id === DEFAULT_COURSE ? 1 : 0, lt = C.meta.lt || [];
+  const k = C.KEYS.find(k => !d.done[k]) || "exam";
+  if (k === "exam") return "Examen final";
+  const [m, p] = k.split("-"), ln = +m + off;
+  if (p === "final") return `Lección ${ln} · Test de la lección`;
+  const t = (lt[m] || [])[+p];
+  return `Lección ${ln} · Apartado ${ln}.${+p + 1}${t ? " " + t : ""}`;
+}
+function clienteRow(C, r) {
+  const d = sanitize(C, r.data || {}), pct = r.pct || 0, passed = !!r.passed;
+  const started = pct > 0 || (r.time_sec || 0) > 0 || Object.keys(d.scores).length > 0 || Object.keys(d.attempts).length > 0 || (!!d.last && d.last !== "home") || !!d.exam;
+  const estado = passed ? "apto" : started ? "en_curso" : "sin_empezar";
+  const examen = passed ? "apto" : (r.exam_ok != null || d.exam) ? "no_apto" : "pendiente";
+  return {
+    curso: C.id, nombre: r.name, dni: r.dni, sociedad: r.company || "", pct,
+    actual: started || passed ? posicionActual(C, d, passed) : "Sin empezar",
+    estado, examen,
+    examenNota: r.exam_ok != null && r.exam_n ? `${r.exam_ok}/${r.exam_n}` : null,
+    fechaFinalizacion: passed ? r.passed_at : null,
+    fechaAlta: madDate(r.created_at)
+  };
+}
+app.get("/api/cliente/progreso", clienteLimiter, wrap(async (req, res) => {
+  const tok = req.get("x-client-token") || (typeof req.query.k === "string" ? req.query.k : "");
+  const cv = clientViewOf(tok);
+  if (!cv) return res.status(401).json({ error: "Enlace no válido. Pide a Previjob el enlace de acceso." });
+  const trabajadores = [];
+  for (const c of cv.courses) {
+    const C = COURSES[c];
+    const r = await pool.query(LIST_SQL + " ORDER BY w.company, w.name", [C.id]);
+    for (const x of r.rows) trabajadores.push(clienteRow(C, x));
+  }
+  res.json({ cliente: cv.nombre, cursos: cv.courses.map(c => ({ id: c, nombre: COURSES[c].name })), generado: new Date().toISOString(), trabajadores });
+}));
+
 // ---------- estáticos: solo el curso y el panel ----------
 app.get(["/", "/index.html"], (req, res) => res.sendFile(path.join(__dirname, "index.html")));
 app.get("/admin", (req, res, next) => req.path.endsWith("/") ? next() : res.redirect(301, "/admin/" + (req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "")));
@@ -633,6 +688,8 @@ app.get(["/admin/", "/admin/index.html"], (req, res) => { res.set("Cache-Control
 app.get("/admin/certificado-plantilla.html", (req, res) => { res.set("Cache-Control", "no-cache"); res.sendFile(path.join(__dirname, "panel", "certificado-plantilla.html")); });
 app.get("/admin/firma-sello.png", (req, res) => { res.set("Cache-Control", "public, max-age=86400"); res.sendFile(path.join(__dirname, "panel", "firma-sello.png")); });
 app.get("/admin/logo-certificado.png", (req, res) => { res.set("Cache-Control", "public, max-age=86400"); res.sendFile(path.join(__dirname, "panel", "logo-certificado.png")); });
+app.get("/cliente", (req, res, next) => req.path.endsWith("/") ? next() : res.redirect(301, "/cliente/" + (req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "")));
+app.get(["/cliente/", "/cliente/index.html"], (req, res) => { res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" }); res.sendFile(path.join(__dirname, "cliente", "index.html")); });
 app.use((req, res) => res.status(404).json({ error: "No encontrado" }));
 
 init().then(() => app.listen(PORT, () => console.log("Escuchando en " + PORT))).catch(e => { console.error("Error iniciando BD", e); process.exit(1); });
