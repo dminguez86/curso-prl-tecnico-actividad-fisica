@@ -767,6 +767,31 @@ app.post("/api/cliente/trabajadores/carga", cargaLimiter, wrap(async (req, res) 
   res.json({ creados, filas: filas.map(f => ({ fila: f.fila, dni: f.dni, estado: f.estado, errores: f.errores })), resumen: { creados: creados.length, omitidos: filas.filter(f => f.estado === "omitir").length, errores: filas.filter(f => f.estado === "error").length }, url: C.url });
 }));
 
+// ---------- Resumen mensual de finalizados (facturación) ----------
+// Cuenta a los alumnos APTO del curso seleccionado (misma definición que el panel: p.passed) agrupados por mes de la fecha de finalización
+// (passed_at, la misma «Fecha» que muestra el panel). Solo lectura, solo administración.
+const MESES_ES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+const etiquetaMes = ym => { const [y, m] = ym.split("-"); return `${MESES_ES[+m - 1]} ${y}`; };
+const mesAnterior = ym => { let [y, m] = ym.split("-").map(Number); m--; if (m === 0) { m = 12; y--; } return `${y}-${String(m).padStart(2, "0")}`; };
+app.get("/api/admin/resumen-mensual", needAdmin, wrap(async (req, res) => {
+  const C = COURSES[reqCourse(req)];
+  const r = await pool.query(`SELECT w.dni,w.name,w.company,to_char(p.passed_at,'YYYY-MM-DD') fecha,to_char(p.passed_at,'YYYY-MM') mes,p.exam_ok,p.exam_n,w.cert_at
+    FROM workers w JOIN progress p USING(course,dni) WHERE w.course=$1 AND p.passed ORDER BY p.passed_at NULLS LAST, w.company, w.name`, [C.id]);
+  const meses = new Map(), sinFecha = [];
+  for (const x of r.rows) {
+    const t = { nombre: x.name, dni: x.dni, empresa: x.company || "", fecha: x.fecha, nota: x.exam_ok != null && x.exam_n ? `${x.exam_ok}/${x.exam_n}` : null, certificado: x.cert_at ? madDate(x.cert_at) : null };
+    if (!x.mes) { sinFecha.push(t); continue; }
+    if (!meses.has(x.mes)) meses.set(x.mes, { mes: x.mes, etiqueta: etiquetaMes(x.mes), total: 0, empresas: {}, trabajadores: [] });
+    const m = meses.get(x.mes); m.total++; m.trabajadores.push(t); const e = t.empresa || "(sin empresa)"; m.empresas[e] = (m.empresas[e] || 0) + 1;
+  }
+  const mesActual = madDate(new Date()).slice(0, 7), mesPrevio = mesAnterior(mesActual);
+  for (const ym of [mesActual, mesPrevio]) if (!meses.has(ym)) meses.set(ym, { mes: ym, etiqueta: etiquetaMes(ym), total: 0, empresas: {}, trabajadores: [] });
+  const lista = [...meses.values()].sort((a, b) => b.mes.localeCompare(a.mes)).map(m => ({ ...m, actual: m.mes === mesActual, anterior: m.mes === mesPrevio,
+    empresas: Object.entries(m.empresas).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "es")).map(([empresa, n]) => ({ empresa, n })) }));
+  res.set("Cache-Control", "no-store");
+  res.json({ course: C.id, courseName: C.name, panelName: coursePanelName(C), mesActual, mesPrevio, total: r.rows.length, sinFecha, meses: lista, generado: new Date().toISOString() });
+}));
+
 // ---------- estáticos: solo el curso y el panel ----------
 app.get(["/", "/index.html"], (req, res) => res.sendFile(path.join(__dirname, "index.html")));
 app.get("/admin", (req, res, next) => req.path.endsWith("/") ? next() : res.redirect(301, "/admin/" + (req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "")));
