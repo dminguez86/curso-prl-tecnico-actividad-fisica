@@ -12,14 +12,14 @@ Plantilla según el modelo de David Minguez Motos (PREVIJOB, S.L.), A4 vertical,
    | `{{logo}}` | Logotipo (data-URI) |
    | `{{firma_sello}}` | Firma y sello de David (data-URI) |
    | `{{lugar}}` | Lugar de emisión (Tarragona) |
-   | `{{fecha_emision_larga}}` | «martes, 17 de noviembre de 2026» |
+   | `{{fecha_emision_larga}}` | Fecha de finalización del curso (passed_at; hoy solo si no la hay): «martes, 17 de noviembre de 2026» |
    | `{{nombre}}` {{dni}} | Alumno |
    | `{{empresa}}` | Razón social (si hay equivalencia en `courses/<id>-cert.json`) |
    | `{{empresa_nif_html}}` | `, con NIF …` o vacío |
    | `{{accion_formativa}}` | Título de la acción (p. ej. RIESGOS ESPECIFICOS DE TRABAJOS DE CATERING) |
    | `{{contenidos_html}}` | Párrafos `.ln` con el temario del certificado |
    | `{{horas}}` | Duración en horas (sin la «h.»; sale en el texto «de 1h.») |
-   | `{{fecha_realizacion}}` | Día en que se certifica, igual que la fecha de emisión (dd/mm/aaaa) |
+   | `{{fecha_realizacion}}` | Día en que el alumno terminó el curso (passed_at, hora de Madrid); hoy solo si no hay fecha de finalización (dd/mm/aaaa) |
    | `{{firmante}}` {{cargo}} | «David Minguez Motos» / «Tecnico superior PRL» |
 
 3. Si cambias la firma o el logo, sustituye `src/firma-sello.png` o `src/logo-certificado.png`.
