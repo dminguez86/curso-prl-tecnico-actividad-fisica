@@ -801,6 +801,12 @@ app.get(["/admin/", "/admin/index.html"], (req, res) => { res.set("Cache-Control
 app.get("/admin/certificado-plantilla.html", (req, res) => { res.set("Cache-Control", "no-cache"); res.sendFile(path.join(__dirname, "panel", "certificado-plantilla.html")); });
 app.get("/admin/firma-sello.png", (req, res) => { res.set("Cache-Control", "public, max-age=86400"); res.sendFile(path.join(__dirname, "panel", "firma-sello.png")); });
 app.get("/admin/logo-certificado.png", (req, res) => { res.set("Cache-Control", "public, max-age=86400"); res.sendFile(path.join(__dirname, "panel", "logo-certificado.png")); });
+// Panel de administración v2 (versión de prueba en paralelo, sin tocar /admin/)
+app.get("/admin-v2", (req, res, next) => req.path.endsWith("/") ? next() : res.redirect(301, "/admin-v2/" + (req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "")));
+app.get(["/admin-v2/", "/admin-v2/index.html"], (req, res) => { res.set("Cache-Control", "no-cache"); res.sendFile(path.join(__dirname, "panel", "v2.html")); });
+app.get("/admin-v2/certificado-plantilla.html", (req, res) => { res.set("Cache-Control", "no-cache"); res.sendFile(path.join(__dirname, "panel", "certificado-plantilla.html")); });
+app.get("/admin-v2/firma-sello.png", (req, res) => { res.set("Cache-Control", "public, max-age=86400"); res.sendFile(path.join(__dirname, "panel", "firma-sello.png")); });
+app.get("/admin-v2/logo-certificado.png", (req, res) => { res.set("Cache-Control", "public, max-age=86400"); res.sendFile(path.join(__dirname, "panel", "logo-certificado.png")); });
 app.get("/cliente", (req, res, next) => req.path.endsWith("/") ? next() : res.redirect(301, "/cliente/" + (req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "")));
 app.get("/cliente/xlsx.full.min.js", (req, res) => { res.set({ "Cache-Control": "public, max-age=86400", "Content-Type": "application/javascript; charset=utf-8" }); res.sendFile(path.join(__dirname, "cliente", "xlsx.full.min.js")); });
 app.get("/cliente/plantilla-alta-trabajadores.xlsx", (req, res) => { res.set({ "Cache-Control": "no-cache" }); res.sendFile(path.join(__dirname, "cliente", "plantilla-alta-trabajadores.xlsx")); });
