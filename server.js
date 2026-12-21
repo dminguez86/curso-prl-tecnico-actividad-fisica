@@ -255,6 +255,8 @@ async function initJuegos() {
       if (COURSES[c] && COURSES[c].KEYSET.has(k) && k !== "exam" && normCode(code)) await pool.query("INSERT INTO juegos(course,key,code) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [c, k, String(code).trim().slice(0, 60)]);
     }
   } catch (e) { console.warn("JUEGOS_CODES no es un JSON válido"); }
+  // Juegos eliminados del curso ofi (Housfy) el 21/12/2026: 0-0 (¿derecho u obligación?) y 11-0 (¿CO₂ o polvo?)
+  await pool.query("DELETE FROM juegos WHERE course='ofi' AND key IN ('0-0','11-0')");
   await loadGates();
 }
 const gated = (C, k) => !!(GATES[C.id] && GATES[C.id][k]);
