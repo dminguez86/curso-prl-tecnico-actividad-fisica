@@ -1214,7 +1214,7 @@ function renderDrawerBody(w0, full) {
     const rows = [];
     META.titles.forEach((T, m) => {
       const k = `${m}-final`, sc = s[k], qN = META.finalN[m];
-      const pct = sc != null ? Math.round(sc / qN * 100) + "%" : ((tk[k] > 0 || at[k] > 0) ? "En curso" : "Pendiente");
+      const pct = sc != null ? (qN ? Math.round(sc / qN * 100) + "%" : "Superado") : ((tk[k] > 0 || at[k] > 0) ? "En curso" : "Pendiente");
       const badgeCls = sc != null ? "b-ok" : (pct === "En curso" ? "b-pri" : "b-mut");
       rows.push(`<div class="dr-list-row"><div class="l-name"><strong>${lb.s}${m + lb.o}</strong> · ${esc(T)}</div><div class="l-meta"><span class="badge ${badgeCls}">${pct}</span></div></div>`);
     });
@@ -1524,7 +1524,7 @@ async function informe(dni, btn) {
     const fdt = d => d ? mad(d, {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit", second:"2-digit"}).replace(",", "") : "—";
     const hms = t => { t = Math.floor(t || 0); return `${Math.floor(t/3600)}:${String(Math.floor(t/60)%60).padStart(2,"0")}:${String(t%60).padStart(2,"0")}`; };
     const last = fdt(w.updated || w.lastLogin);
-    const pc = (sc, q, e) => sc == null ? (e || "Pendiente") : Math.round(sc / q * 100) + "%", prog = [], tests = [];
+    const pc = (sc, q, e) => sc == null ? (e || "Pendiente") : (q ? Math.round(sc / q * 100) + "%" : "Superado"), prog = [], tests = [];
     const lb = LB(), st = k => s[k] != null ? "Completado" : (tk[k] > 0 || at[k] > 0) ? "En curso" : "Pendiente";
     META.titles.forEach((T, m) => {
       (META.lt ? META.lt[m] : Array(META.lessons[m]).fill("")).forEach((lt, i) => {
