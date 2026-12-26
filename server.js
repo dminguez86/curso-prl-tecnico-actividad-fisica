@@ -34,7 +34,7 @@ function mkCourse(id, name, code, meta, url, legacy) {
   const maxScore = k => { if (k === "exam") return EXAMN; const [m, p] = k.split("-"); return p === "final" ? meta.finalN[+m] : meta.lessonQ[+m][+p]; };
   url = url.replace(/\/$/, "");
   const origin = new URL(url).origin;
-  return { id, name, code, meta, url, origin, legacy: legacy || null, LESSONS, EXAMN, KEYS, KEYSET: new Set(KEYS), maxScore, needOf: k => Math.ceil(maxScore(k) * 0.7), tipo: "zoom" };
+  return { id, name, code, meta, url, origin, legacy: legacy || null, LESSONS, EXAMN, KEYS, KEYSET: new Set(KEYS), maxScore, needOf: k => id === "qui" && k.endsWith("-final") ? maxScore(k) : Math.ceil(maxScore(k) * 0.7), tipo: "zoom" };
 }
 const COURSES = {
   taf: mkCourse("taf", "Técnico/a de actividades físicas y entrenamiento", "PRL-TAF-ART19", require("./course-meta.json"), SITE + "/actividad-fisica", "https://curso-prl-tecnico-actividad-fisica.onrender.com"),
