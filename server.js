@@ -34,7 +34,7 @@ function mkCourse(id, name, code, meta, url, legacy) {
   const maxScore = k => { if (k === "exam") return EXAMN; const [m, p] = k.split("-"); return p === "final" ? meta.finalN[+m] : meta.lessonQ[+m][+p]; };
   url = url.replace(/\/$/, "");
   const origin = new URL(url).origin;
-  return { id, name, code, meta, url, origin, legacy: legacy || null, LESSONS, EXAMN, KEYS, KEYSET: new Set(KEYS), maxScore, needOf: k => (id === "qui" || id === "ast") && k.endsWith("-final") ? maxScore(k) : Math.ceil(maxScore(k) * 0.7), tipo: "zoom" };
+  return { id, name, code, meta, url, origin, legacy: legacy || null, LESSONS, EXAMN, KEYS, KEYSET: new Set(KEYS), maxScore, needOf: k => (id === "qui" || id === "ast" || id === "der") && k.endsWith("-final") ? maxScore(k) : Math.ceil(maxScore(k) * 0.7), tipo: "zoom" };
 }
 const COURSES = {
   taf: mkCourse("taf", "Técnico/a de actividades físicas y entrenamiento", "PRL-TAF-ART19", require("./course-meta.json"), SITE + "/actividad-fisica", "https://curso-prl-tecnico-actividad-fisica.onrender.com"),
@@ -58,7 +58,8 @@ const COURSES = {
   rep: Object.assign(mkCourse("rep", "Conductor/a repartidor/a de paquetería", "PRL-REP", require("./courses/rep-meta.json"), SITE + "/repartidor-paqueteria"), { needSign: true, puesto: "Conductor/a repartidor/a de paquetería", tipo: "zoom", panelName: "Conductor/a repartidor/a de paquetería" }),
   cta: Object.assign(mkCourse("cta", "Conductor/a de transporte de alimentación", "PRL-CTA", require("./courses/cta-meta.json"), SITE + "/transporte-alimentacion"), { needSign: true, puesto: "Conductor/a de transporte de alimentación", tipo: "zoom", panelName: "Conductor/a de transporte de alimentación" }),
   qui: Object.assign(mkCourse("qui", "Productos químicos", "PRL-QUI", require("./courses/qui-meta.json"), SITE + "/productos-quimicos"), { needSign: true, puesto: "Productos químicos", tipo: "zoom", panelName: "Productos químicos" }),
-  ast: Object.assign(mkCourse("ast", "Educador/a en casa de acogida – Associació Asteroide B-612", "PRL-AST", require("./courses/ast-meta.json"), SITE + "/educador-asteroide"), { needSign: true, puesto: "Educador/a en casa de acogida", empresaFija: "ASSOCIACIÓ ASTEROIDE B-612", tipo: "clientes", panelName: "Educador/a en casa de acogida · Asteroide B-612" })
+  ast: Object.assign(mkCourse("ast", "Educador/a en casa de acogida – Associació Asteroide B-612", "PRL-AST", require("./courses/ast-meta.json"), SITE + "/educador-asteroide"), { needSign: true, puesto: "Educador/a en casa de acogida", empresaFija: "ASSOCIACIÓ ASTEROIDE B-612", tipo: "clientes", panelName: "Educador/a en casa de acogida · Asteroide B-612" }),
+  der: Object.assign(mkCourse("der", "Derecho y responsabilidades en PRL", "PRL-DER", require("./courses/der-meta.json"), SITE + "/derecho-responsabilidades-prl"), { needSign: true, puesto: "Técnico/a de prevención · Derecho y responsabilidades en PRL", tipo: "zoom", panelName: "Derecho y responsabilidades en PRL" })
 };
 // Las webs de cada curso siempre son orígenes permitidos (además de ALLOWED_ORIGINS)
 for (const c of Object.values(COURSES)) for (const o of [c.origin, c.legacy]) if (o && !ORIGINS.includes(o)) ORIGINS.push(o);
