@@ -14,5 +14,6 @@
     "Concurrencia de empresas: CAE, obras de construcción y ETT",
     "Actuación práctica ante un accidente de trabajo y proceso judicial"
   ],
-  "empresas": {}
+  "empresas": {},
+  "interno_tecnicos": true
 }

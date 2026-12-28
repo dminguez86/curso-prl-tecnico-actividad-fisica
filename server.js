@@ -69,7 +69,7 @@ for (const C of Object.values(COURSES)) if (!C.meta.lt) { try { C.meta = { ...C.
 function loadCertMeta(id) {
   try {
     const j = require(`./courses/${id}-cert.json`);
-    return { accionFormativa: j.accion_formativa || null, horas: j.horas != null ? String(j.horas) : null, contenidos: Array.isArray(j.contenidos) ? j.contenidos : null, empresas: j.empresas || null };
+    return { accionFormativa: j.accion_formativa || null, horas: j.horas != null ? String(j.horas) : null, contenidos: Array.isArray(j.contenidos) ? j.contenidos : null, empresas: j.empresas || null, internoTecnicos: !!j.interno_tecnicos };
   } catch (e) { return null; }
 }
 for (const C of Object.values(COURSES)) C.certificado = loadCertMeta(C.id);

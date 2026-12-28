@@ -1652,7 +1652,7 @@ async function cargarPlantillaCertificado() {
   return window._certTpl = await r.text();
 }
 function rellenarPlantilla(tpl, d) {
-  const raw = {logo:1, firma_sello:1, contenidos_html:1, empresa_nif_html:1};
+  const raw = {logo:1, firma_sello:1, contenidos_html:1, empresa_nif_html:1, intro_html:1, certifico_html:1, legal_html:1, firma_bloque_html:1};
   return tpl.replace(/\{\{([a-z_]+)\}\}/g, (_, k) => raw[k] ? String(d[k] ?? "") : esc(d[k] ?? ""));
 }
 function montarCertificado(html) {
@@ -1705,21 +1705,36 @@ async function certificado(dni, btn) {
     const lineas = cfg.contenidos && cfg.contenidos.length ? cfg.contenidos : (META.titles || []).map((tit, i) => (i + 1) + ". " + tit);
     const mf = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(w.passedAt || ""));
     const fechaEmision = mf ? new Date(Date.UTC(+mf[1], +mf[2] - 1, +mf[3], 12)) : new Date();
+    const esInterno = !!cfg.internoTecnicos;
+    const empNifHtml = nif ? ", con NIF " + esc(nif) : "";
+    const firmaSello = esInterno ? "" : await asData("firma-sello.png");
     const data = {
       logo: await asData("logo-certificado.png"),
-      firma_sello: await asData("firma-sello.png"),
+      firma_sello: firmaSello,
       lugar: "Tarragona",
       fecha_emision_larga: fechaEmision.toLocaleDateString("es-ES", {timeZone:"Europe/Madrid", weekday:"long", day:"numeric", month:"long", year:"numeric"}),
       nombre: w.name || "",
       dni: w.dni || "",
       empresa,
-      empresa_nif_html: nif ? ", con NIF " + esc(nif) : "",
+      empresa_nif_html: empNifHtml,
+      intro_html: esInterno
+        ? "<b>PREVIJOB, S.L.</b>, Servicio de Prevención Ajeno acreditado con el número SP-0014-T y con N.I.F. B55661755,"
+        : "<b>David Minguez Motos</b>, Técnico de Prevención de riesgos Laborales de <b>PREVIJOB SL</b> Servicio de Prevención Ajeno acreditado con el número SP-0014-T y con N.I.F. B55661755.",
+      certifico_html: esInterno
+        ? `<b>CERTIFICA</b> que el trabajador/a <b>Dº/Dª ${esc(w.name || "")}</b> con NIF ${esc(w.dni || "")}, perteneciente a <b>${esc(empresa)}</b>${empNifHtml}, ha realizado con aprovechamiento la siguiente acción formativa interna:`
+        : `<b>CERTIFICO</b> que el trabajador/a <b>Dº/Dª ${esc(w.name || "")}</b> con NIF ${esc(w.dni || "")}, perteneciente a la Empresa <b>${esc(empresa)}</b>${empNifHtml}, ha realizado con aprovechamiento la siguiente accion formativa:`,
       accion_formativa: cfg.accionFormativa || C0.name || "",
       contenidos_html: lineas.map(s => '<p class="ln">' + esc(s) + "</p>").join(""),
       horas: fmtHorasCert(cfg, META.tot || C0.totMin),
       fecha_realizacion: fechaEmision.toLocaleDateString("es-ES", {timeZone:"Europe/Madrid", day:"2-digit", month:"2-digit", year:"numeric"}),
-      firmante: "David Minguez Motos",
-      cargo: "Tecnico superior PRL"
+      legal_html: esInterno
+        ? 'La empresa ha impartido esta <span class="enf">formación e información de carácter interno</span> en el marco del plan de <span class="enf">formación continua</span> del personal técnico de prevención de riesgos laborales.'
+        : 'El trabajador ha recibido <span class="enf">formación e información</span>, de acuerdo con los <span class="enf">art. 18 y 19 de la LPRL</span>, sobre los riesgos asociados a su puesto de trabajo y se ha comprometido a seguir las indicaciones y normas recibidas.',
+      firma_bloque_html: esInterno
+        ? '<p class="firmante" style="margin-top:26mm"><b>PREVIJOB, S.L.</b><br>Servicio de Prevención Ajeno<br>N.I.F. B55661755</p>'
+        : `<p class="fdo">Fdo:</p><img src="${firmaSello}" alt="Firma y sello de PREVIJOB"><p class="firmante">David Minguez Motos<br>Tecnico superior PRL</p>`,
+      firmante: esInterno ? "PREVIJOB, S.L." : "David Minguez Motos",
+      cargo: esInterno ? "Servicio de Prevención Ajeno" : "Tecnico superior PRL"
     };
     const el = montarCertificado(rellenarPlantilla(tpl, data));
     const canvas = await h2p().set({html2canvas:{scale:2, useCORS:true, backgroundColor:"#fff", scrollX:0, scrollY:0, letterRendering:true}}).from(el).toCanvas().get("canvas");

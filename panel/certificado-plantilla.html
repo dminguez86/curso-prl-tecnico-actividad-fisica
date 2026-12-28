@@ -54,18 +54,14 @@ html,body{margin:0;padding:0;background:#fff}
   <img class="logo" src="{{logo}}" alt="PREVIJOB · Servicio de Prevención">
   <div class="cuerpo">
     <p class="fecha">{{lugar}}, a {{fecha_emision_larga}}.</p>
-    <p class="intro"><b>David Minguez Motos</b>, Técnico de Prevención de riesgos Laborales de <b>PREVIJOB SL</b> Servicio de Prevención Ajeno acreditado con el número SP-0014-T y con N.I.F. B55661755.</p>
-    <p class="certifico"><b>CERTIFICO</b> que el trabajador/a <b>Dº/Dª {{nombre}}</b> con NIF {{dni}}, perteneciente a la Empresa <b>{{empresa}}</b>{{empresa_nif_html}}, ha realizado con aprovechamiento la siguiente accion formativa:</p>
+    <p class="intro">{{intro_html}}</p>
+    <p class="certifico">{{certifico_html}}</p>
     <p class="accion">{{accion_formativa}}</p>
     <div class="caja">{{contenidos_html}}</div>
     <p class="modalidad">En modalidad <b>on-line</b>, con una duración total de <b>{{horas}}</b>h. el <b>{{fecha_realizacion}}</b>.</p>
-    <p class="legal">El trabajador ha recibido <span class="enf">formación e información</span>, de acuerdo con los <span class="enf">art. 18 y 19 de la LPRL</span>, sobre los riesgos asociados a su puesto de trabajo y se ha comprometido a seguir las indicaciones y normas recibidas.</p>
+    <p class="legal">{{legal_html}}</p>
   </div>
-  <div class="firma-bloque">
-    <p class="fdo">Fdo:</p>
-    <img src="{{firma_sello}}" alt="Firma y sello de PREVIJOB">
-    <p class="firmante">{{firmante}}<br>{{cargo}}</p>
-  </div>
+  <div class="firma-bloque">{{firma_bloque_html}}</div>
 </article>
 </body>
 </html>
