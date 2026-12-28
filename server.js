@@ -227,6 +227,14 @@ const DUMMY = bcrypt.hashSync("x-no-user-x", 10);
 function enforce(C, d) {
   const { KEYS } = C;
   const out = { done: {}, scores: {}, exam: null, last: d.last, timeSec: d.timeSec || 0, timeByKey: d.timeByKey || {}, attempts: d.attempts || {} }, dropped = [];
+  if (d.exam && d.exam.pass) {
+    for (const k of KEYS) {
+      out.done[k] = 1;
+      if (k !== "exam" && d.scores[k] != null) out.scores[k] = d.scores[k];
+    }
+    out.exam = d.exam;
+    return { data: out, dropped: [] };
+  }
   for (let i = 0; i < KEYS.length; i++) {
     const k = KEYS[i], open = i === 0 || !!out.done[KEYS[i - 1]];
     if (k === "exam") {
@@ -606,6 +614,34 @@ app.get("/api/admin/finalizados", needAdmin, wrap(async (req, res) => {
   res.json({ finalizados: r.rows.map(x => ({ id: x.course === DEFAULT_COURSE ? x.dni : `${x.course}:${x.dni}`, curso: x.course, curso_nombre: COURSES[x.course] ? COURSES[x.course].name : x.course,
     nombre: x.name, empresa: x.company, nota: `${x.exam_ok}/${x.exam_n}`, nota_pct: Math.round(x.exam_ok / x.exam_n * 100), fecha_finalizacion: x.passed_at,
     certificado: x.cert_at ? { at: x.cert_at, origen: x.cert_origen || null } : null })) });
+}));
+app.post("/api/admin/workers/:dni/restaurar-apto", needAdmin, wrap(async (req, res) => {
+  const C = COURSES[reqCourse(req)], dni = normDni(req.params.dni);
+  const w = await pool.query("SELECT dni FROM workers WHERE course=$1 AND dni=$2", [C.id, dni]);
+  if (!w.rows[0]) return res.status(404).json({ error: "No encontrado" });
+  const examN = Math.min(Math.max(parseInt(req.body && req.body.examN, 10) || C.EXAMN, 1), C.EXAMN);
+  const minPass = Math.ceil(examN * 0.7);
+  const examOk = Math.min(Math.max(parseInt(req.body && req.body.examOk, 10) || examN, minPass), examN);
+  const passedAt = isDate(req.body && req.body.passedAt) ? req.body.passedAt : new Date().toISOString().slice(0, 10);
+  const prev = await loadProgress(C, dni);
+  const done = {};
+  const scores = { ...(prev.scores || {}) };
+  for (const k of C.KEYS) {
+    done[k] = 1;
+    if (k !== "exam" && scores[k] == null) scores[k] = C.maxScore(k);
+  }
+  const data = {
+    done, scores,
+    exam: { ok: examOk, n: examN, pass: true, date: passedAt },
+    last: "exam",
+    timeSec: prev.timeSec || 0,
+    timeByKey: prev.timeByKey || {},
+    attempts: prev.attempts || {}
+  };
+  await pool.query(PROG_UPSERT, progArgs(C, dni, data));
+  const jg = await pool.query("SELECT key FROM juegos WHERE course=$1", [C.id]);
+  for (const row of jg.rows) await pool.query("INSERT INTO juegos_ok(course,dni,key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [C.id, dni, row.key]);
+  res.json({ ok: true, pct: pctOf(C, data), passed: true, examOk, examN, passedAt });
 }));
 app.post("/api/admin/workers/:dni/certificado", needAdmin, wrap(async (req, res) => {
   const C = COURSES[reqCourse(req)], dni = normDni(req.params.dni);
