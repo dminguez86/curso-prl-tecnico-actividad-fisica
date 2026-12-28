@@ -190,10 +190,10 @@ function sanitize(C, d) {
   if (!d || typeof d !== "object") return o;
   if (d.scores && typeof d.scores === "object") for (const k of Object.keys(d.scores)) {
     const v = d.scores[k];
-    if (KEYSET.has(k) && k !== "exam" && Number.isInteger(v) && v >= 0 && v <= maxScore(k)) o.scores[k] = v;
+    if (KEYSET.has(k) && k !== "exam" && Number.isInteger(v) && v >= 0) o.scores[k] = Math.min(v, maxScore(k));
   }
   // una lección/test solo cuenta como aprobado si su nota alcanza el umbral
-  if (d.done && typeof d.done === "object") for (const k of Object.keys(d.done)) if (KEYSET.has(k) && k !== "exam" && d.done[k] && (o.scores[k] ?? -1) >= needOf(k)) o.done[k] = 1;
+  if (d.done && typeof d.done === "object") for (const k of Object.keys(d.done)) if (KEYSET.has(k) && k !== "exam" && d.done[k] && (needOf(k) === 0 || (o.scores[k] ?? -1) >= needOf(k))) o.done[k] = 1;
   const e = d.exam;
   if (e && Number.isInteger(e.ok) && Number.isInteger(e.n) && e.n > 0 && e.n <= EXAMN && e.ok >= 0 && e.ok <= e.n) {
     o.exam = { ok: e.ok, n: e.n, pass: e.ok >= Math.ceil(e.n * 0.7), date: isDate(e.date) ? e.date : null };
