@@ -383,6 +383,7 @@ tr.rm-det td{background:#f8fafc;padding:10px 16px 14px}
               <button class="pill-btn" data-cf="active" type="button">Solo activos</button>
               <button class="pill-btn" data-cf="clientes" type="button">Clientes</button>
               <button class="pill-btn" data-cf="zoom" type="button">ZOOM</button>
+              <button class="pill-btn" data-cf="internos" type="button">Internos</button>
             </div>
           </div>
           <div class="toolbar-right" style="flex:1;justify-content:flex-end">
@@ -741,7 +742,7 @@ async function fetchCatalogs() {
 function renderSidebar() {
   const activosApi = CURSOS
     .filter(c => c.activo && c.api && CS[c.id])
-    .sort((a, b) => (a.tipo === "clientes" ? 0 : 1) - (b.tipo === "clientes" ? 0 : 1));
+    .sort((a, b) => (a.tipo === "clientes" ? 0 : a.tipo === "zoom" ? 1 : 2) - (b.tipo === "clientes" ? 0 : b.tipo === "zoom" ? 1 : 2));
   $("#sbTotalCnt").textContent = CURSOS.length;
   $("#sbActCnt").textContent = CURSOS.filter(c => c.activo).length;
   $("#navCursos").classList.toggle("active", VIEW === "cursos");
@@ -804,25 +805,29 @@ function renderCursos() {
   const tot = CURSOS.length;
   const act = CURSOS.filter(c => c.activo).length;
   const nCli = CURSOS.filter(c => c.tipo === "clientes").length;
-  const nZoo = CURSOS.filter(c => c.tipo !== "clientes").length;
+  const nZoo = CURSOS.filter(c => c.tipo === "zoom").length;
+  const nInt = CURSOS.filter(c => c.tipo === "internos").length;
 
   $("#cursosKpis").innerHTML = `
     <div class="kpi-card"><div class="k-lbl">Total cursos</div><div class="k-val">${tot}</div><div class="k-sub">${tot - act} inactivos</div></div>
     <div class="kpi-card k-acc"><div class="k-lbl">Activos ahora <span class="dot dot-on"></span></div><div class="k-val">${act}</div><div class="k-sub">Marca visual en el panel</div></div>
     <div class="kpi-card k-pri"><div class="k-lbl">Cursos Clientes</div><div class="k-val">${nCli}</div><div class="k-sub">${CURSOS.filter(c => c.tipo === "clientes" && c.activo).length} activos</div></div>
-    <div class="kpi-card"><div class="k-lbl">Cursos ZOOM</div><div class="k-val">${nZoo}</div><div class="k-sub">${CURSOS.filter(c => c.tipo !== "clientes" && c.activo).length} activos</div></div>`;
+    <div class="kpi-card"><div class="k-lbl">Cursos ZOOM</div><div class="k-val">${nZoo}</div><div class="k-sub">${CURSOS.filter(c => c.tipo === "zoom" && c.activo).length} activos</div></div>
+    <div class="kpi-card"><div class="k-lbl">Cursos Internos</div><div class="k-val">${nInt}</div><div class="k-sub">${CURSOS.filter(c => c.tipo === "internos" && c.activo).length} activos</div></div>`;
 
   const q = $("#cursosSearch").value.trim().toLowerCase();
   const list = CURSOS.filter(c => {
     if (CF === "active" && !c.activo) return false;
     if (CF === "clientes" && c.tipo !== "clientes") return false;
-    if (CF === "zoom" && c.tipo === "clientes") return false;
+    if (CF === "zoom" && c.tipo !== "zoom") return false;
+    if (CF === "internos" && c.tipo !== "internos") return false;
     if (q && !(String(c.panelName || c.name) + " " + c.code + " " + c.id).toLowerCase().includes(q)) return false;
     return true;
   });
 
   const cli = list.filter(c => c.tipo === "clientes");
-  const zoo = list.filter(c => c.tipo !== "clientes");
+  const zoo = list.filter(c => c.tipo === "zoom");
+  const int_ = list.filter(c => c.tipo === "internos");
   const ord = arr => arr.filter(c => c.activo).concat(arr.filter(c => !c.activo));
 
   const certHtml = k => {
@@ -871,7 +876,7 @@ function renderCursos() {
       <div class="course-list">${arr.map(rowHtml).join("")}</div>`;
   };
 
-  const html = secHtml("CURSOS CLIENTES", cli) + secHtml("CURSOS ZOOM", zoo);
+  const html = secHtml("CURSOS CLIENTES", cli) + secHtml("CURSOS ZOOM", zoo) + secHtml("CURSOS INTERNOS", int_);
   $("#cursosBody").innerHTML = html || '<div class="card empty"><h3>No hay cursos que coincidan</h3><p>Prueba a cambiar el filtro o borrar el texto de búsqueda.</p></div>';
 
   $("#cursosBody").querySelectorAll("[data-cp]").forEach(b => {
