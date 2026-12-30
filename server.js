@@ -84,6 +84,8 @@ const EXTRA_COURSES = [
 ];
 let REVISION_TOKENS = {};
 try { REVISION_TOKENS = JSON.parse(process.env.REVISION_TOKENS || "{}"); } catch (e) { console.warn("REVISION_TOKENS no es un JSON válido"); }
+// Claves de revisión de cursos nuevos que aún no están en la variable de entorno (la variable manda si existe).
+REVISION_TOKENS = Object.assign({ rui: "504715264b0573546dc92765" }, REVISION_TOKENS);
 const courseId = v => (typeof v === "string" && Object.prototype.hasOwnProperty.call(COURSES, v)) ? v : null;
 const courseTipo = c => c && (c.tipo === "clientes" || c.tipo === "internos") ? c.tipo : "zoom";
 // Nombre visible solo en el panel (lista, selector e informe). El name canónico se mantiene para certificados, firmas y correos.
