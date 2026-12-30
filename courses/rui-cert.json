@@ -1,0 +1,18 @@
+{
+  "accion_formativa": "EL RUIDO EN EL TRABAJO: EVALUACIÓN, MEDICIÓN Y CONTROL",
+  "horas": "2",
+  "contenidos": [
+    "Fundamentos acústicos y tipos de ruido laboral",
+    "Marco normativo: Real Decreto 286/2006 y criterios técnicos",
+    "Estrategias de medición según UNE-EN ISO 9612",
+    "Estrategias basadas en el puesto de trabajo y la jornada completa",
+    "Instrumentos de medición, metrología y calibración",
+    "Cálculo de exposición diaria, semanal e incertidumbre",
+    "Control técnico, organizativo y programa de medidas",
+    "Protectores auditivos (EPI) y selección de la atenuación",
+    "Vigilancia de la salud, información, formación y periodicidades",
+    "Planificación práctica de mediciones y programa de conservación auditiva"
+  ],
+  "empresas": {},
+  "interno_tecnicos": true
+}
