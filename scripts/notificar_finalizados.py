@@ -122,7 +122,7 @@ def generate(tok,items,cfg):
         b.go(API+'/admin/',4)
         b.js('sessionStorage.setItem("prl-adm-token",%s);1'%json.dumps(tok))
         b.go(API+'/admin/?curso='+items[0]['curso'],4)
-        b.wait('typeof CUR!=="undefined"&&typeof certificado==="function"&&document.querySelector("#panel")&&!document.querySelector("#panel").hidden&&W.length>=0&&CUR',120)
+        b.wait('typeof CUR!=="undefined"&&typeof certificado==="function"&&W.length>=0&&CUR',120)
         courses=b.js('Object.fromEntries(Object.entries(CS).map(([k,v])=>[k,{name:v.name,needSign:!!v.needSign}]))') or {}
         for w in items:
             c=w['curso'];d=os.path.join(OUT,f"{c}_{w['dni']}_{w['fecha_finalizacion']}");os.makedirs(d,exist_ok=True)
