@@ -572,14 +572,13 @@ function envioCertCliente(id) {
   if (!to.length || !enviar) return { envia: false, to: [], cc: [] };
   return { envia: true, to: to.map(e => ({ email: e, nombre: CERT_DEST_NOMBRES[e.toLowerCase()] || null })), cc };
 }
-// Temario del curso en texto (lecciones y apartados), para el botón «Temario» del panel
+// Temario del curso en texto (solo lecciones), para el botón «Temario» del panel
 function temarioOf(C) {
-  const m = C.meta || {}, t = m.titles || [], lt = m.lt || [];
+  const m = C.meta || {}, t = m.titles || [];
   if (!t.length) return null;
   const out = [C.name, ""];
   t.forEach((tit, i) => {
     out.push(`Lección ${i}. ${tit}`);
-    (lt[i] || []).forEach((a, j) => out.push(`   ${i}.${j + 1} ${a}`));
   });
   return out.join("\n");
 }
