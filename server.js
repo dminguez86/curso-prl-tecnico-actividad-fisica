@@ -572,12 +572,23 @@ function envioCertCliente(id) {
   if (!to.length || !enviar) return { envia: false, to: [], cc: [] };
   return { envia: true, to: to.map(e => ({ email: e, nombre: CERT_DEST_NOMBRES[e.toLowerCase()] || null })), cc };
 }
+// Temario del curso en texto (lecciones y apartados), para el botón «Temario» del panel
+function temarioOf(C) {
+  const m = C.meta || {}, t = m.titles || [], lt = m.lt || [];
+  if (!t.length) return null;
+  const out = [C.name, ""];
+  t.forEach((tit, i) => {
+    out.push(`Lección ${i}. ${tit}`);
+    (lt[i] || []).forEach((a, j) => out.push(`   ${i}.${j + 1} ${a}`));
+  });
+  return out.join("\n");
+}
 // «Mis cursos»: enlaces del alumno, de revisión y del panel de cada curso (solo administración)
 app.get("/api/admin/cursos", needAdmin, wrap(async (req, res) => {
   res.set("Cache-Control", "no-store");
   const rev = (id, url) => REVISION_TOKENS[id] ? url.replace(/\/$/, "") + "/?revision=" + encodeURIComponent(REVISION_TOKENS[id]) : null;
   const act = await estadoCursos();
-  res.json({ cursos: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.url + "/", review: rev(C.id, C.url), admin: C.url + "/admin/", api: true, tipo: courseTipo(C), activo: act(C.id), certCliente: envioCertCliente(C.id) }))
+  res.json({ cursos: Object.values(COURSES).map(C => ({ id: C.id, name: C.name, panelName: coursePanelName(C), code: C.code, url: C.url + "/", review: rev(C.id, C.url), admin: C.url + "/admin/", api: true, temario: temarioOf(C), tipo: courseTipo(C), activo: act(C.id), certCliente: envioCertCliente(C.id) }))
     .concat(EXTRA_COURSES.filter(c => c.activo !== false).map(c => ({ id: c.id, name: c.name, code: c.code, url: c.url + "/", review: rev(c.id, c.url), admin: c.admin, api: false, tipo: courseTipo(c), activo: act(c.id), certCliente: envioCertCliente(c.id) }))) });
 }));
 // Interruptor Activo/Inactivo de un curso (solo visual, en el panel)

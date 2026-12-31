@@ -863,6 +863,7 @@ function renderCursos() {
       <div class="c-actions">
         ${c.url ? `<button class="btn btn-xs" data-cp="${esc(c.url)}" title="Copiar enlace de alumnos" type="button">${IC.copy} Alumnos</button>` : ""}
         ${c.review ? `<button class="btn btn-xs" data-cp="${esc(c.review)}" title="Copiar enlace modo revisión" type="button">${IC.eye} Revisión</button>` : ""}
+        ${c.temario ? `<button class="btn btn-xs" data-tem="${esc(c.id)}" title="Copiar el temario del curso (lecciones y apartados)" type="button">${IC.copy} Temario</button>` : ""}
         ${c.api && CS[c.id] ? `<button class="btn btn-pri btn-xs" data-go-cur="${esc(c.id)}" type="button">Abrir curso ${IC.arrow}</button>` : (c.url ? `<a class="btn btn-xs" href="${esc(c.url)}" target="_blank" rel="noopener">${IC.ext} Abrir web</a>` : "")}
       </div>
     </div>`;
@@ -881,6 +882,9 @@ function renderCursos() {
 
   $("#cursosBody").querySelectorAll("[data-cp]").forEach(b => {
     b.onclick = () => copyText(b.dataset.cp, "Enlace copiado");
+  });
+  $("#cursosBody").querySelectorAll("[data-tem]").forEach(b => {
+    b.onclick = () => { const c = CURSOS.find(x => x.id === b.dataset.tem); if (c && c.temario) copyText(c.temario, "Temario copiado"); };
   });
   $("#cursosBody").querySelectorAll("[data-go-cur]").forEach(b => {
     b.onclick = () => openCourse(b.dataset.goCur);
