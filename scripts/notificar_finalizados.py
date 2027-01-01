@@ -126,7 +126,7 @@ def generate(tok,items,cfg):
         courses=b.js('Object.fromEntries(Object.entries(CS).map(([k,v])=>[k,{name:v.name,needSign:!!v.needSign}]))') or {}
         for w in items:
             c=w['curso'];d=os.path.join(OUT,f"{c}_{w['dni']}_{w['fecha_finalizacion']}");os.makedirs(d,exist_ok=True)
-            b.js('if(CUR!==%s){document.querySelector("#cur").value=%s;document.querySelector("#cur").onchange()};1'%(json.dumps(c),json.dumps(c)))
+            b.js('if(CUR!==%s){openCourse(%s)};1'%(json.dumps(c),json.dumps(c)))
             b.wait('CUR===%s&&W.length&&W[0].course===%s'%(json.dumps(c),json.dumps(c)),90)
             row=b.js('(()=>{const x=W.find(v=>v.dni===%s);return x?{firma:x.firma,passed:!!x.passed}:null})()'%json.dumps(w['dni']))
             if not row: w['error']='no aparece en el panel';continue
