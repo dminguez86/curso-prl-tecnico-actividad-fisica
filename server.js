@@ -34,7 +34,7 @@ function mkCourse(id, name, code, meta, url, legacy) {
   const maxScore = k => { if (k === "exam") return EXAMN; const [m, p] = k.split("-"); return p === "final" ? meta.finalN[+m] : meta.lessonQ[+m][+p]; };
   url = url.replace(/\/$/, "");
   const origin = new URL(url).origin;
-  return { id, name, code, meta, url, origin, legacy: legacy || null, LESSONS, EXAMN, KEYS, KEYSET: new Set(KEYS), maxScore, needOf: k => (id === "qui" || id === "ast" || id === "der" || id === "rui" || id === "cae" || id === "trp") && k.endsWith("-final") ? maxScore(k) : Math.ceil(maxScore(k) * 0.7), tipo: "zoom" };
+  return { id, name, code, meta, url, origin, legacy: legacy || null, LESSONS, EXAMN, KEYS, KEYSET: new Set(KEYS), maxScore, needOf: k => (id === "qui" || id === "ast" || id === "der" || id === "rui" || id === "cae" || id === "trp" || id === "pan") && k.endsWith("-final") ? maxScore(k) : Math.ceil(maxScore(k) * 0.7), tipo: "zoom" };
 }
 const COURSES = {
   taf: mkCourse("taf", "Técnico/a de actividades físicas y entrenamiento", "PRL-TAF-ART19", require("./course-meta.json"), SITE + "/actividad-fisica", "https://curso-prl-tecnico-actividad-fisica.onrender.com"),
@@ -63,7 +63,8 @@ const COURSES = {
   rui: Object.assign(mkCourse("rui", "El ruido en el trabajo: evaluación, medición y control", "PRL-RUI", require("./courses/rui-meta.json"), SITE + "/ruido-prl"), { needSign: false, puesto: "Técnico/a de prevención · El ruido en el trabajo", tipo: "internos", panelName: "El ruido en el trabajo" }),
   cae: Object.assign(mkCourse("cae", "Coordinación de actividades empresariales (CAE)", "PRL-CAE", require("./courses/cae-meta.json"), SITE + "/coordinacion-actividades-empresariales"), { needSign: false, puesto: "Técnico/a de prevención · Coordinación de actividades empresariales (CAE)", tipo: "internos", panelName: "Coordinación de actividades empresariales (CAE)" }),
   ilu: Object.assign(mkCourse("ilu", "Estrategia de medición higiénica de iluminación", "PRL-ILU", require("./courses/ilu-meta.json"), SITE + "/medicion-iluminacion"), { needSign: false, puesto: "Técnico/a de prevención · Estrategia de medición higiénica de iluminación", tipo: "internos", panelName: "Estrategia de medición higiénica de iluminación" }),
-  trp: Object.assign(mkCourse("trp", "Transportista", "PRL-TRP", require("./courses/trp-meta.json"), SITE + "/transportista"), { needSign: true, puesto: "Transportista (conductor/a de camión de mercancías)", tipo: "zoom", panelName: "Transportista" })
+  trp: Object.assign(mkCourse("trp", "Transportista", "PRL-TRP", require("./courses/trp-meta.json"), SITE + "/transportista"), { needSign: true, puesto: "Transportista (conductor/a de camión de mercancías)", tipo: "zoom", panelName: "Transportista" }),
+  pan: Object.assign(mkCourse("pan", "Personal de panadería", "PRL-PAN", require("./courses/pan-meta.json"), SITE + "/panaderia"), { needSign: true, puesto: "Personal de panadería (obrador y venta en tienda)", tipo: "zoom", panelName: "Personal de panadería" })
 };
 // Las webs de cada curso siempre son orígenes permitidos (además de ALLOWED_ORIGINS)
 for (const c of Object.values(COURSES)) for (const o of [c.origin, c.legacy]) if (o && !ORIGINS.includes(o)) ORIGINS.push(o);
@@ -88,7 +89,7 @@ const EXTRA_COURSES = [
 let REVISION_TOKENS = {};
 try { REVISION_TOKENS = JSON.parse(process.env.REVISION_TOKENS || "{}"); } catch (e) { console.warn("REVISION_TOKENS no es un JSON válido"); }
 // Claves de revisión de cursos nuevos que aún no están en la variable de entorno (la variable manda si existe).
-REVISION_TOKENS = Object.assign({ rui: "504715264b0573546dc92765", cae: "6ec576d467fa8a09996e9894", ilu: "c24fafd1f81ac404c9394ef7" , trp: "8ea8cefe3cd89c0e1ceda31b" }, REVISION_TOKENS);
+REVISION_TOKENS = Object.assign({ rui: "504715264b0573546dc92765", cae: "6ec576d467fa8a09996e9894", ilu: "c24fafd1f81ac404c9394ef7" , trp: "8ea8cefe3cd89c0e1ceda31b", pan: "354f614b2c089c72d04820f5" }, REVISION_TOKENS);
 const courseId = v => (typeof v === "string" && Object.prototype.hasOwnProperty.call(COURSES, v)) ? v : null;
 const courseTipo = c => c && (c.tipo === "clientes" || c.tipo === "internos") ? c.tipo : "zoom";
 // Nombre visible solo en el panel (lista, selector e informe). El name canónico se mantiene para certificados, firmas y correos.
